@@ -676,6 +676,31 @@ describe("a save that finishes under another view or filter", () => {
     };
   }
 
+  /**
+   * Holds the next read of the queue open until the test answers it.
+   *
+   * The answer waits for the read to have been issued. A save that resolves
+   * outside `act` puts "Hämtar ärendena..." on screen before the effect that
+   * asks for the read has run, so answering what the test saw on screen can
+   * come first: the answer then goes nowhere, the read is issued after it, and
+   * it is never answered.
+   */
+  function holdRead(): (value: unknown) => Promise<void> {
+    let answerRead: ((value: unknown) => void) | undefined;
+    fetchIssueQueueSnapshot.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answerRead = resolve;
+        }),
+    );
+    return async (value) => {
+      await waitFor(() => {
+        expect(answerRead).toBeDefined();
+      });
+      answerRead?.(value);
+    };
+  }
+
   async function startSave(): Promise<(value: unknown) => void> {
     const finish = deferSave();
     await userEvent.selectOptions(
@@ -694,13 +719,7 @@ describe("a save that finishes under another view or filter", () => {
     await screen.findByText("Det droppar i taket.");
     const finish = await startSave();
 
-    let answerReread: (value: unknown) => void = () => undefined;
-    fetchIssueQueueSnapshot.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          answerReread = resolve;
-        }),
-    );
+    const answerReread = holdRead();
     finish({ ok: true, value: issue() });
 
     expect(await screen.findByText("Hämtar ärendena...")).toBeTruthy();
@@ -709,7 +728,7 @@ describe("a save that finishes under another view or filter", () => {
       .closest("[aria-busy]");
     expect(list?.getAttribute("aria-busy")).toBe("true");
 
-    answerReread(answer([issue()]));
+    await answerReread(answer([issue()]));
     await waitFor(() => {
       expect(screen.queryByText("Hämtar ärendena...")).toBeNull();
     }, AFTER_READ);
@@ -722,13 +741,7 @@ describe("a save that finishes under another view or filter", () => {
     await userEvent.click(screen.getByText(/^Hantera Vatten:/));
     const finish = await startSave();
 
-    let answerReread: (value: unknown) => void = () => undefined;
-    fetchIssueQueueSnapshot.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          answerReread = resolve;
-        }),
-    );
+    const answerReread = holdRead();
     finish({ ok: true, value: issue() });
     await screen.findByText("Hämtar ärendena...");
 
@@ -741,7 +754,7 @@ describe("a save that finishes under another view or filter", () => {
     const fieldset = document.querySelector("details fieldset");
     expect(fieldset?.hasAttribute("disabled")).toBe(true);
 
-    answerReread(answer([issue()]));
+    await answerReread(answer([issue()]));
     await waitFor(() => {
       expect(screen.queryByText("Hämtar ärendena...")).toBeNull();
     }, AFTER_READ);
