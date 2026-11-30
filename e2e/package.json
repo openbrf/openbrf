@@ -12,10 +12,10 @@
     "browsers": "playwright install --with-deps chromium"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.0",
+    "@axe-core/playwright": "^4.14.1",
     "@openbrf/shared": "workspace:*",
     "@playwright/test": "^1.65.1",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
     "fflate": "^0.8.3",
     "pg": "^8.23.1",
