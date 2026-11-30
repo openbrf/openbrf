@@ -70,7 +70,9 @@ services:
 
   db:
     # Pinned by digest, like the database in CI: a mutable tag lets the image
-    # change underneath an association's data.
+    # change underneath an association's data. A new major version does not
+    # start on the old one's data, which is moved first
+    # (docs/backup-and-restore.md, "Moving between PostgreSQL major versions").
     image: postgres:19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
     restart: unless-stopped
     depends_on:
@@ -93,12 +95,14 @@ services:
     # No published port. The application reaches the database over the compose
     # network; nothing outside the host has any business connecting to it.
     volumes:
-      # PostgreSQL 18 moved PGDATA to a version-scoped path
-      # (/var/lib/postgresql/18/docker) and raised its declared VOLUME to
+      # From PostgreSQL 18 on, PGDATA is a version-scoped path
+      # (/var/lib/postgresql/<major>/docker) and the declared VOLUME is
       # /var/lib/postgresql. Mounting the pre-18 /var/lib/postgresql/data here
       # leaves the real data directory outside this named volume, and the
       # entrypoint then classifies the stale mount as unused legacy data and
-      # exits before initialising.
+      # exits before initialising. Mounted here, the volume holds each major's
+      # cluster in a directory of its own, so pg_upgrade moves the data to a
+      # new major beside the old cluster, which it leaves as it was.
       - postgres-data:/var/lib/postgresql
       - superuser-credentials:/credentials/superuser:ro
     healthcheck:

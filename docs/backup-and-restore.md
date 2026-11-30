@@ -324,7 +324,10 @@ well.
 Take the ordinary backup above immediately before every upgrade. It already
 stops the application for its length, which an upgrade needs anyway: the
 migrations of the new release must not run while the old one is still
-writing. That backup is the rollback.
+writing. That backup is the rollback. An upgrade that moves the bundled
+database to a new PostgreSQL major version takes its backup, and rolls back,
+as [Moving between PostgreSQL major versions](#moving-between-postgresql-major-versions)
+says instead.
 
 An upgrade that fails leaves the database between two releases, and a start
 of the new release can already have rewritten stored files on the data volume.
@@ -351,6 +354,274 @@ created by an earlier major cannot simply be mounted into a newer server. Move
 real data by dump and restore, or with `pg_upgrade`. Recreating the volume is
 never the answer: it deletes the member and apartment registers, which the
 housing cooperative is legally obliged to retain and to produce on request.
+
+A release whose `docker-compose.prod.yml` moves the bundled database to a new
+major version says so in its release notes. Started on the old volume, the new
+server refuses: it names the old major's directory and exits without creating
+a database, and the deploy steps and the application, which wait for it, do not
+start either. Nothing is lost, and nothing runs until the data has been moved.
+The steps below move it, and they take the place of steps 1 to 3 of
+[the upgrade](deployment.md#the-upgrade-step-by-step). An instance on a
+database server of its own never starts the bundled database and has nothing to
+move here; the server's version is its operator's.
+
+They move the data with `pg_upgrade`, on the same volume. The database image
+keeps each major's cluster in a directory of its own,
+`/var/lib/postgresql/<major>/docker`, so the new cluster is made beside the old
+one, in an empty directory, and the old one stays where it is, unchanged. That
+old directory is the rollback. Nothing below removes it, and the volume is never
+recreated.
+
+`pg_upgrade` copies the data rather than linking it, so the volume needs as much
+free space again as the database takes. The first of these says how much the
+database takes, the second how much is free on the disk that holds Docker's
+volumes, `/var/lib/docker` on most hosts:
+
+```sh
+docker compose -f docker-compose.prod.yml --env-file .env.production \
+  exec db du -sh /var/lib/postgresql
+df -h /var/lib/docker
+```
+
+**1. Keep the running release's files.** They are the rollback, and the upgrade
+reads the old server's image from them. Run this before anything is replaced,
+and add `docker-compose.host-port.yml` to the copy where a reverse proxy on the
+host uses it:
+
+```sh
+mkdir -p previous
+cp docker-compose.prod.yml .env.production previous/
+```
+
+**2. Check that the key's copies are where they should be.** A restore needs
+the key, and this is the last moment it can be read from the volume, should a
+copy turn out to be missing. With the device that holds one mounted at
+`/media/usb`, `cmp` says nothing when the copy and the key are the same:
+
+```sh
+docker compose -f docker-compose.prod.yml --env-file .env.production \
+  run --rm --no-deps -T --entrypoint sh app \
+  -c 'cat /data/keys/field-encryption.key' \
+  | cmp - /media/usb/openbrf-field-encryption.key
+```
+
+Not needed when the key is supplied through `OPENBRF_ENCRYPTION_KEY`; keep the
+`.env.production` that holds it, as always.
+
+**3. Stop the application, back up, and stop the database.** This is the
+backup of [Taking a backup](#taking-a-backup), with three differences. The
+application is not started again at the end: nothing may write between the
+backup and the move, or the backup is no longer the rollback. Both halves are
+read back once written. And every table's row count is written beside them, to
+compare with the new server's. Run it with the running release's files still in
+place:
+
+```sh
+#!/bin/sh
+set -eu
+
+STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+OUT="./backups/${STAMP}"
+mkdir -p "${OUT}"
+chmod 700 "${OUT}"
+
+# The application stays stopped until the upgrade has been checked.
+docker compose -f docker-compose.prod.yml --env-file .env.production stop app
+
+docker compose -f docker-compose.prod.yml --env-file .env.production \
+  exec -T db pg_dump -U openbrf -d openbrf --format=custom \
+  > "${OUT}/openbrf.dump"
+docker compose -f docker-compose.prod.yml --env-file .env.production \
+  run --rm --no-deps -T --entrypoint sh app \
+  -c 'tar -cf - -C /data --exclude=./keys --exclude=./credentials .' \
+  > "${OUT}/data.tar"
+
+# Both halves read back: pg_restore and tar fail on a truncated file.
+docker compose -f docker-compose.prod.yml --env-file .env.production \
+  exec -T db pg_restore --list < "${OUT}/openbrf.dump" > /dev/null
+tar -tf "${OUT}/data.tar" > /dev/null
+
+# Every table's row count, to compare once the data has been moved. The query
+# is kept beside the counts, so that the comparison asks the same one.
+cat > "${OUT}/row-counts.sql" <<'SQL'
+SELECT format('SELECT %L, count(*) FROM %I.%I',
+              n.nspname || '.' || c.relname, n.nspname, c.relname)
+FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE c.relkind IN ('r', 'p')
+  AND n.nspname <> 'information_schema' AND n.nspname NOT LIKE 'pg\_%'
+ORDER BY n.nspname, c.relname \gexec
+SQL
+docker compose -f docker-compose.prod.yml --env-file .env.production \
+  exec -T db psql -U openbrf -d openbrf -X -A -t -v ON_ERROR_STOP=1 \
+  < "${OUT}/row-counts.sql" > "${OUT}/row-counts.txt"
+
+# The whole stack, the database last: pg_upgrade refuses a cluster that was
+# not shut down cleanly.
+docker compose -f docker-compose.prod.yml --env-file .env.production stop
+
+echo "backup and row counts written to ${OUT}"
+```
+
+With S3 storage, copy the bucket as well, before the last command, as in
+[With S3 storage](#with-s3-storage). Store the backup as
+[Storing a backup](#storing-a-backup) says before you go on. Use `stop`, as
+here, and never `down -v`: `-v` deletes the volumes.
+
+**4. Take the target release's files**, as in step 2 of
+[the upgrade](deployment.md#the-upgrade-step-by-step), and set
+`OPENBRF_VERSION` to the target release, by its digest as in step 3 there.
+
+**5. Move the data.** The script runs `pg_upgrade` in a one-off container of the
+target release's database service, on the database's own volume. `pg_upgrade`
+needs the old server's programs beside the new one's, and the new image does
+not carry them, so they are first copied out of the image the instance ran,
+which the previous release's file names, into a volume of their own that the
+script removes at the end. The new cluster is made with the same superuser,
+encoding, locale and data checksums as the old one, and with its
+`pg_hba.conf`. `pg_upgrade` checks the two clusters before it changes
+anything, and then copies every role, with its password, and every database.
+
+```sh
+#!/bin/sh
+set -eu
+
+OLD_IMAGE="$(sed -n 's/^ *image: *\(postgres:[^ ]*\) *$/\1/p' \
+  previous/docker-compose.prod.yml)"
+: "${OLD_IMAGE:?previous/docker-compose.prod.yml names no postgres image}"
+BINARIES=openbrf-postgres-previous-binaries
+
+docker run --rm --entrypoint sh -v "${BINARIES}:/out" "${OLD_IMAGE}" -c '
+  mkdir -p /out/lib /out/share &&
+  cp -a /usr/local/bin /out/ &&
+  cp -a /usr/local/lib/postgresql /out/lib/ &&
+  cp -a /usr/local/share/postgresql /out/share/'
+
+docker compose -f docker-compose.prod.yml --env-file .env.production \
+  run --rm --no-deps -T --entrypoint sh \
+  -v "${BINARIES}:/opt/postgresql-previous:ro" db -s <<'UPGRADE'
+set -eu
+old_bin=/opt/postgresql-previous/bin
+major() { "$1" --version | sed -n 's/^postgres (PostgreSQL) \([0-9]*\).*/\1/p'; }
+old_major="$(major "${old_bin}/postgres")"
+new_major="$(major postgres)"
+old="/var/lib/postgresql/${old_major}/docker"
+new="/var/lib/postgresql/${new_major}/docker"
+
+if [ "${old_major}" = "${new_major}" ]; then
+  echo "both releases run PostgreSQL ${new_major}: nothing to move" >&2
+  exit 1
+fi
+if [ ! -s "${old}/PG_VERSION" ]; then
+  echo "no PostgreSQL ${old_major} cluster at ${old}" >&2
+  exit 1
+fi
+# Empty when the new server was started on the volume and refused: it makes
+# the directory before it looks for an old cluster.
+if [ -n "$(ls -A "${new}" 2>/dev/null)" ]; then
+  echo "${new} is not empty, from an earlier attempt: move it aside first" >&2
+  exit 1
+fi
+
+checksums=--data-checksums
+if "${old_bin}/pg_controldata" "${old}" \
+  | grep -q '^Data page checksum version: *0$'; then
+  checksums=--no-data-checksums
+fi
+
+mkdir -p "${new}"
+chown postgres:postgres "${new}"
+chmod 700 "${new}"
+# pg_upgrade's sockets, logs and scripts go in the container's own /tmp,
+# which goes with it, and not on the volume.
+cd /tmp
+gosu postgres initdb --pgdata="${new}" --username="${POSTGRES_USER}" "${checksums}"
+gosu postgres cp "${old}/pg_hba.conf" "${new}/pg_hba.conf"
+
+set -- --old-bindir="${old_bin}" --new-bindir=/usr/local/bin \
+  --old-datadir="${old}" --new-datadir="${new}" --username="${POSTGRES_USER}"
+gosu postgres pg_upgrade "$@" --check
+gosu postgres pg_upgrade "$@"
+UPGRADE
+
+docker volume rm "${BINARIES}"
+```
+
+It ends with `Upgrade Complete`. `pg_upgrade` then suggests running a script
+that deletes the old cluster: do not. It is written into the container, which
+is gone by then, and the old cluster is the rollback.
+
+**6. Check the move before anything else starts.** Start the new database
+alone, compare every table's row count with the ones step 3 wrote, and give the
+new server the statistics `pg_upgrade` does not carry over. `<stamp>` is the
+directory step 3 named; `diff` says nothing when every count is the same:
+
+```sh
+docker compose -f docker-compose.prod.yml --env-file .env.production \
+  up -d --wait db
+docker compose -f docker-compose.prod.yml --env-file .env.production \
+  exec -T db psql -U openbrf -d openbrf -X -A -t -v ON_ERROR_STOP=1 \
+  < backups/<stamp>/row-counts.sql > backups/<stamp>/row-counts-after.txt
+diff backups/<stamp>/row-counts.txt backups/<stamp>/row-counts-after.txt
+docker compose -f docker-compose.prod.yml --env-file .env.production \
+  exec -T db vacuumdb -U openbrf --all --analyze-in-stages --missing-stats-only
+docker compose -f docker-compose.prod.yml --env-file .env.production \
+  exec -T db vacuumdb -U openbrf --all --analyze-only
+```
+
+**7. Start the instance**, with `docker compose -f docker-compose.prod.yml
+--env-file .env.production up -d` (and `-f docker-compose.host-port.yml` for a
+reverse proxy on the host), and check it as in step 4 of
+[the upgrade](deployment.md#the-upgrade-step-by-step). The roles and their
+passwords came over with the data, so the deploy steps connect as before.
+
+`pg_upgrade` carries neither `postgresql.conf` nor settings made with
+`ALTER SYSTEM`. The bundled database changes neither; if you did, make the
+same changes on the new server.
+
+Keep the old major's directory, and `previous/`, at least until a backup taken
+under the new major has been restored in a test. The instance no longer reads
+the old directory, but until then it is the way back to the old server without
+a restore.
+
+### Rolling back
+
+If `pg_upgrade` stops with an error, the row counts differ, or the instance
+fails the checks of step 7, go back to the old server. Its cluster is the one
+step 3 stopped, unchanged, so the database comes back as it was then, together
+with the data volume from the same backup.
+
+Decide straight after step 7: whatever members write to the new server is not
+in the old cluster, and a rollback loses it.
+
+```sh
+# Stop everything, under the target release's files.
+docker compose -f docker-compose.prod.yml --env-file .env.production stop
+
+# The new major's directory, set aside rather than deleted, so that no later
+# start of the target release finds it and serves what it holds. When the
+# upgrade stopped before it made one, this says there is no such directory,
+# and there is nothing to set aside.
+docker compose -f docker-compose.prod.yml --env-file .env.production \
+  run --rm --no-deps -T --entrypoint sh db -c \
+  'mv "/var/lib/postgresql/${PG_MAJOR}/docker" "/var/lib/postgresql/${PG_MAJOR}/docker.rolled-back-$(date -u +%Y%m%dT%H%M%SZ)"'
+
+# The previous release's files, with OPENBRF_VERSION at the exact version
+# that ran before: not its release line, which may name a newer one by now.
+cp previous/docker-compose.prod.yml previous/.env.production .
+
+# The data volume, from the backup step 3 took: the target release may have
+# changed stored files on it when it started.
+docker compose -f docker-compose.prod.yml --env-file .env.production \
+  run --rm --no-deps -T --entrypoint sh app -c 'tar -xf - -C /data' \
+  < backups/<stamp>/data.tar
+
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d
+```
+
+With S3 storage, put the bucket back from the copy with the same stamp before
+the last line, as in [Restoring](#restoring). To try the upgrade again later,
+start again at step 1; the directory set aside stays on the volume until you
+remove it.
 
 ## Key rotation
 
