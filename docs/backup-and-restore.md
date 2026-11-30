@@ -384,13 +384,13 @@ df -h /var/lib/docker
 ```
 
 **1. Keep the running release's files.** They are the rollback, and the upgrade
-reads the old server's image from them. Run this before anything is replaced,
-and add `docker-compose.host-port.yml` to the copy where a reverse proxy on the
-host uses it:
+reads the old server's image from them. Run this before anything is replaced:
 
 ```sh
 mkdir -p previous
 cp docker-compose.prod.yml .env.production previous/
+# With a reverse proxy on the host, its override as well:
+cp docker-compose.host-port.yml previous/
 ```
 
 **2. Check that the key's copies are where they should be.** A restore needs
@@ -608,18 +608,32 @@ docker compose -f docker-compose.prod.yml --env-file .env.production \
 # The previous release's files, with OPENBRF_VERSION at the exact version
 # that ran before: not its release line, which may name a newer one by now.
 cp previous/docker-compose.prod.yml previous/.env.production .
+# With a reverse proxy on the host, its override as well, from step 1: the
+# target release's copy may differ, and the main file publishes no port.
+cp previous/docker-compose.host-port.yml .
 
-# The data volume, from the backup step 3 took: the target release may have
-# changed stored files on it when it started.
+# The data volume, as the backup of step 3 took it. The target release may
+# have changed or added stored files, plugins and themes since, so what is on
+# the volume is removed first, and the archive then puts back exactly what the
+# backup held. keys/ and credentials/ are not in the archive and are kept, and
+# the database lives on its own volume and is not touched. The archive is read
+# once before anything is removed, so a damaged one stops here.
+tar -tf backups/<stamp>/data.tar > /dev/null
 docker compose -f docker-compose.prod.yml --env-file .env.production \
-  run --rm --no-deps -T --entrypoint sh app -c 'tar -xf - -C /data' \
+  run --rm --no-deps -T --entrypoint sh app -c '
+    find /data -mindepth 1 -maxdepth 1 \
+      ! -name keys ! -name credentials -exec rm -rf -- {} + &&
+    tar -xf - -C /data' \
   < backups/<stamp>/data.tar
 
 docker compose -f docker-compose.prod.yml --env-file .env.production up -d
+# or, with a reverse proxy on the host, instead of the line above:
+#   docker compose -f docker-compose.prod.yml -f docker-compose.host-port.yml \
+#     --env-file .env.production up -d
 ```
 
 With S3 storage, put the bucket back from the copy with the same stamp before
-the last line, as in [Restoring](#restoring). To try the upgrade again later,
+the last command, as in [Restoring](#restoring). To try the upgrade again later,
 start again at step 1; the directory set aside stays on the volume until you
 remove it.
 
