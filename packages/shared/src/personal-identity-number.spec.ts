@@ -603,3 +603,30 @@ describe("normalizeSingleLineText", () => {
     expect(normalizeSingleLineText("\u200B\uFEFF \n")).toBe("");
   });
 });
+
+/**
+ * The functions that walk free text a character at a time, given a value that
+ * is not text.
+ *
+ * The API's schemas bound the length of every string that reaches them; an
+ * array or an object with a `length` of its own has no such bound and would be
+ * walked for as long as it claimed. Each is refused before the first step.
+ */
+describe("a value that is not a string", () => {
+  const forgedLength = { length: 2 ** 31 } as unknown as string;
+  const array = ["8", "1", "1", "2", "2", "8"] as unknown as string;
+
+  it.each([
+    ["scanForPersonalIdentityNumbers", scanForPersonalIdentityNumbers],
+    [
+      "scanForPersonalIdentityNumberCandidates",
+      scanForPersonalIdentityNumberCandidates,
+    ],
+    ["normalizeFreeText", normalizeFreeText],
+    ["normalizeSingleLineText", normalizeSingleLineText],
+  ] as const)("is refused by %s", (_name, walk) => {
+    for (const value of [forgedLength, array]) {
+      expect(() => walk(value)).toThrow(TypeError);
+    }
+  });
+});

@@ -773,7 +773,8 @@ export class ApartmentRegisterService {
      * dated from the other column, and refuses a row for that last case
      * outright. The two cannot drift.
      */
-    const triggeredOn = REPORT_BASIS_WINDOW[input.basis](
+    const triggeredOn = reportWindowOpensOn(
+      input.basis,
       decidedOn,
       existing.transferredOn,
     );
@@ -1964,39 +1965,51 @@ function toLien(lien: {
  * Which day each case of Lag (2026:484) 3 kap. 3 § opens its window on, and
  * which opens none.
  *
- * A map keyed on the whole enum rather than a chain of comparisons, so a case
+ * A switch over the whole enum rather than a chain of comparisons, so a case
  * added to {@link TransferReportBasis} without a day named here is a compile
- * error. A fall-through would silently give a new case the transfer's own date,
- * which is the answer three of the five want and would be wrong for the two that
- * do not - and it would be wrong on a row that opens a statutory deadline in an
+ * error: it would reach the default, where the basis must be `never`. A
+ * fall-through would silently give a new case the transfer's own date, which is
+ * the answer three of the five want and would be wrong for the two that do not -
+ * and it would be wrong on a row that opens a statutory deadline in an
  * append-only ledger.
  *
+ * A switch rather than a lookup table indexed by the basis: the basis comes from
+ * a request, and indexing an object with it would reach `toString` or
+ * `constructor` for a value the schema had not refused. A value outside the enum
+ * throws here instead.
+ *
+ * @param basis Which case of 3 kap. 3 § the transfer falls in.
  * @param decidedOn The membership decision date, where the case has one.
  * @param transferredOn The day of the overgang.
  */
-const REPORT_BASIS_WINDOW = {
-  // Andra stycket, first sentence: "inom tva veckor fran det att
-  // bostadsrattsforeningen beslutat om medlemskap i foreningen".
-  MEMBERSHIP_DECISION: (decidedOn: Date | null) => decidedOn,
-  // Andra stycket, second sentence: "i stallet ... inom tva veckor fran
-  // overgangen".
-  ALREADY_MEMBER: (_decidedOn: Date | null, transferredOn: Date) =>
-    transferredOn,
-  OUTSIDE_MEMBERSHIP_REQUIREMENT: (
-    _decidedOn: Date | null,
-    transferredOn: Date,
-  ) => transferredOn,
-  // Fjarde stycket: "Om en bostadsratt har overgatt till foreningen, ska
-  // anmalan goras inom tva veckor fran overgangen."
-  TO_THE_ASSOCIATION: (_decidedOn: Date | null, transferredOn: Date) =>
-    transferredOn,
-  // Forsta stycket, second sentence: the anmalan is the juridical person's, so
-  // the association's ledger gets no row and no day.
-  LIENHOLDING_JURIDICAL_PERSON: () => null,
-} as const satisfies Record<
-  TransferReportBasis,
-  (decidedOn: Date | null, transferredOn: Date) => Date | null
->;
+function reportWindowOpensOn(
+  basis: TransferReportBasis,
+  decidedOn: Date | null,
+  transferredOn: Date,
+): Date | null {
+  switch (basis) {
+    // Andra stycket, first sentence: "inom tva veckor fran det att
+    // bostadsrattsforeningen beslutat om medlemskap i foreningen".
+    case "MEMBERSHIP_DECISION":
+      return decidedOn;
+    // Andra stycket, second sentence: "i stallet ... inom tva veckor fran
+    // overgangen".
+    case "ALREADY_MEMBER":
+    case "OUTSIDE_MEMBERSHIP_REQUIREMENT":
+    // Fjarde stycket: "Om en bostadsratt har overgatt till foreningen, ska
+    // anmalan goras inom tva veckor fran overgangen."
+    case "TO_THE_ASSOCIATION":
+      return transferredOn;
+    // Forsta stycket, second sentence: the anmalan is the juridical person's,
+    // so the association's ledger gets no row and no day.
+    case "LIENHOLDING_JURIDICAL_PERSON":
+      return null;
+    default: {
+      const unknown: never = basis;
+      throw new Error(`${String(unknown)} is not a case of 3 kap. 3 §.`);
+    }
+  }
+}
 
 /**
  * What a transfer row has to carry to be rendered as one.
