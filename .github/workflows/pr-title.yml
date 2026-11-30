@@ -67,7 +67,8 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         # The current title rather than the one in the event, which a later
         # edit may already have replaced. A title holds no line break, so it
-        # fits a single output line.
+        # fits a single output line. scripts/pr-title-workflow.test.mjs runs
+        # this script as written, with `gh` stubbed, from `pnpm lint:guards`.
         run: |
           title=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .title)
           if [ "${#title}" -gt 100 ]; then
