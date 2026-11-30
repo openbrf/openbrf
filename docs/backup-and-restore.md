@@ -436,9 +436,13 @@ docker compose -f docker-compose.prod.yml --env-file .env.production \
   -c 'tar -cf - -C /data --exclude=./keys --exclude=./credentials .' \
   > "${OUT}/data.tar"
 
-# Both halves read back: pg_restore and tar fail on a truncated file.
+# Both halves read back in full, and a failure stops the script before the
+# upgrade. pg_restore --list reads only the dump's table of contents and passes
+# a dump cut off within the table data; --file=- reads every data block, and
+# discards the converted output. It shows that the dump is complete, not that
+# it restores: the rollback below keeps the old cluster for that.
 docker compose -f docker-compose.prod.yml --env-file .env.production \
-  exec -T db pg_restore --list < "${OUT}/openbrf.dump" > /dev/null
+  exec -T db pg_restore --file=- < "${OUT}/openbrf.dump" > /dev/null
 tar -tf "${OUT}/data.tar" > /dev/null
 
 # Every table's row count, to compare once the data has been moved. The query
