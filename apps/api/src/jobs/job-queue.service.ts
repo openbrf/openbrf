@@ -25,16 +25,18 @@ const JOB_POOL_SIZE = 2;
 const QUEUE_PAGE_SIZE = 1000;
 
 /**
- * pg-boss's own queue, which a cron schedule's due occurrences wait on until a
- * worker sends each to the schedule's queue (see {@link
- * JobQueueService.deleteQueuesUnder}).
+ * pg-boss's own queue, where a cron pass of pg-boss before 12.40 put a
+ * schedule's due occurrences for a worker to send on to the schedule's queue.
+ * Later releases put none there, and their cron pass sends on what an earlier
+ * one left (see {@link JobQueueService.deleteQueuesUnder}).
  */
 const FORWARD_QUEUE = "__pgboss__send-it";
 
 /**
- * How long a deletion waits for an occurrence a worker is sending. Sending one
- * is a single insert, so one that takes longer has a worker that stopped, and
- * pg-boss hands it out again only once it expires.
+ * How long a deletion waits for an occurrence a cron pass is sending on. The
+ * pass takes a batch, sends each occurrence with a single insert and completes
+ * the batch, so one that takes longer has a process that stopped, and pg-boss
+ * hands it out again only once it expires.
  */
 const FORWARD_DRAIN_MS = 10_000;
 
@@ -503,13 +505,20 @@ export class JobQueueService implements OnModuleInit, OnModuleDestroy {
    * Registers a recurring job on a cron expression.
    *
    * The data is kept with the queue it was scheduled for, told apart from any
-   * other queue ever made under the name by when it was made. pg-boss sends a
-   * schedule's occurrence in two steps (see {@link cancelForwardsUnder}), and
-   * a cron pass that read the schedule before its queue was deleted can still
-   * put the occurrence on after, in this process or in any other, where no
-   * deletion can see or wait for it. Sent on once the next queue under the
-   * name exists, it is completed there without reaching the handler, because
-   * the queue it was scheduled for is gone: that is what {@link work} checks.
+   * other queue ever made under the name by when it was made. A job sent to
+   * the next queue under the name is completed there without reaching the
+   * handler, because the queue it was scheduled for is gone: that is what
+   * {@link work} checks.
+   *
+   * A cron pass sends a schedule's occurrence in the statement that moves the
+   * schedule's cursor, and that statement finds the schedule by its data
+   * among the rest. So a pass that read the schedule before its queue was
+   * deleted sends nothing to the next queue: the schedule went with its queue,
+   * and the next package's schedule under the name holds the next queue's
+   * generation. What {@link work} holds back is what reaches a queue without
+   * that statement: an occurrence an earlier release queued for a worker to
+   * send on (see {@link cancelForwardsUnder}), sent to whatever queue holds
+   * the name by then.
    *
    * A schedule goes with its queue, so the jobs of one made since the queue
    * was always run. They would not only where the queue were deleted and
@@ -571,11 +580,9 @@ export class JobQueueService implements OnModuleInit, OnModuleDestroy {
    *
    * Their jobs would reach a handler whatever queue they were sent to, since
    * a job with nothing beside its data cannot be told from one sent to the
-   * queue directly. So a cron pass that read such a schedule before a removed
-   * plugin's queues were deleted, and put its occurrence on after the next
-   * package under the id had made its own, would hand that package the data
-   * of the one before it. Given its queue here, a schedule's jobs are held to
-   * that queue like the ones of a schedule made since.
+   * queue directly. Given its queue here, a schedule's jobs are held to that
+   * queue like the ones of a schedule made since, by whichever way pg-boss
+   * sends them (see {@link schedule}).
    *
    * Done before pg-boss starts, and so before its first cron pass in this
    * process: no pass of this release reads a schedule without its queue. A
@@ -635,10 +642,11 @@ export class JobQueueService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Deletes every queue whose name starts with `prefix`: the jobs waiting on
-   * it, its cron schedules and their occurrences not yet sent to it, and this
-   * process's workers on it. Rejects unless a fresh read finds no such queue
-   * and no such occurrence waiting or being sent. An occurrence a cron pass
-   * puts on later, from a schedule it read before the deletion, never reaches
+   * it, its cron schedules and the occurrences an earlier release queued for
+   * them and not yet sent, and this process's workers on it. Rejects unless a
+   * fresh read finds no such queue and no such occurrence waiting or being
+   * sent. A cron pass that read a schedule before the deletion sends nothing
+   * for it after, and no job a schedule made for a deleted queue sends reaches
    * a handler on a queue made under the same name since: see {@link schedule}.
    *
    * For a plugin that was removed, whose queues would otherwise be inherited
@@ -799,22 +807,24 @@ export class JobQueueService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Deletes the cron occurrences still to be sent to a queue under `prefix`,
-   * and waits for any a worker is sending.
+   * Deletes the cron occurrences an earlier release queued for a queue under
+   * `prefix` and not yet sent, and waits for any a cron pass is sending on.
    *
-   * pg-boss sends a schedule's occurrence in two steps. Its cron pass puts the
-   * occurrence on a queue of pg-boss's own, with the schedule's queue named in
-   * the job's data, and a worker on that queue sends it on. Deleting the
-   * schedule's queue takes the schedule but leaves those jobs, and the worker
-   * sends them on without asking whether the schedule is still there: to
-   * nothing while the queue is gone, and to the next package's queue once that
-   * package has created one under the same name.
+   * pg-boss before 12.40 sent a schedule's occurrence in two steps. Its cron
+   * pass put the occurrence on a queue of pg-boss's own, with the schedule's
+   * queue named in the job's data, and a worker on that queue sent it on. A
+   * later release's cron pass sends an occurrence in one statement, but still
+   * sends on what an earlier one left there, a batch at a time, without asking
+   * whether the schedule is still there: to nothing while the queue is gone,
+   * and to the next package's queue once that package has created one under
+   * the same name. Deleting the schedule's queue takes the schedule but leaves
+   * those jobs.
    *
-   * The waiting ones are deleted, and the ones a worker is sending waited
-   * for, until none waits or is being sent. One a worker takes in the
-   * meantime is left in place rather than deleted under the worker: it is
-   * sent to a queue that no longer exists, or fails and waits again, to be
-   * deleted by the next statement.
+   * The waiting ones are deleted, and the ones a pass is sending on waited
+   * for, until none waits or is being sent. One a pass takes in the meantime
+   * is left in place rather than deleted under it: it is sent to a queue that
+   * no longer exists, or, where the pass stops before it is done, waits again
+   * once it expires, to be deleted by the next statement.
    *
    * The deletion and the count of what is left are one statement, so they
    * read the job table as it was at one moment. Apart, a sending that failed
@@ -823,9 +833,9 @@ export class JobQueueService implements OnModuleInit, OnModuleDestroy {
    * it was either still being sent at that moment, and is counted, or waiting
    * again already, and is deleted.
    *
-   * An occurrence a cron pass puts on after this, having read the schedule
-   * before the queue went, is not among them. It is held back where it
-   * arrives instead: see {@link schedule}.
+   * An occurrence a process still running an earlier release queues after
+   * this is not among them. It is held back where it arrives instead: see
+   * {@link schedule}.
    */
   private async cancelForwardsUnder(prefix: string): Promise<void> {
     const db = this.boss.getDb();

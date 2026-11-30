@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 
 import { PrismaPg } from "@prisma/adapter-pg";
+import { PgBoss } from "pg-boss";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 
 import {
@@ -8,7 +9,11 @@ import {
   FinanceEventsService,
 } from "../finance-events/finance-events.service";
 import { PrismaClient } from "../generated/prisma/client";
-import { JobQueueService, pluginQueuePrefix } from "./job-queue.service";
+import {
+  JOB_SCHEMA,
+  JobQueueService,
+  pluginQueuePrefix,
+} from "./job-queue.service";
 import { waitFor } from "../testing/advisory-locks";
 import { loadEnvForIntegrationTests } from "../testing/integration-env";
 
@@ -249,16 +254,13 @@ describe("deleting a removed plugin's queues as the runtime role", () => {
   const prefix = pluginQueuePrefix(pluginId);
   const siblingPrefix = pluginQueuePrefix(siblingId);
   const siblingQueue = `${siblingPrefix}notify`;
-  /**
-   * The occurrences this file puts on pg-boss's own queue, deleted by id when
-   * it ends: one sent on stays there as completed, and the queue is shared.
-   */
-  const forwards: string[] = [];
-
   let runtime: JobQueueService;
   let runtimePrisma: PrismaClient;
 
-  /** Puts a cron occurrence on pg-boss's own queue, as a cron pass does. */
+  /**
+   * Puts a cron occurrence on pg-boss's own queue, as a cron pass of pg-boss
+   * before 12.40 did.
+   */
   async function forward(
     occurrence: { name: string; key: string; data: unknown; options: unknown },
     startAfter?: number,
@@ -271,21 +273,53 @@ describe("deleting a removed plugin's queues as the runtime role", () => {
     if (id === null) {
       throw new Error("pg-boss declined the occurrence.");
     }
-    forwards.push(id);
     return id;
   }
 
-  /** Until none of the occurrences waits or is being sent. */
+  /**
+   * A pg-boss instance of the runtime role's whose cron pass runs every
+   * second, where the service's runs every 30. A pass sends the schedules'
+   * due occurrences, and sends on what an earlier release left on pg-boss's
+   * own queue, so a case waits seconds for either rather than a pass of the
+   * service's own. Not started; whoever starts it stops it.
+   */
+  function cronPasses(): PgBoss {
+    const boss = new PgBoss({
+      connectionString: asRole(),
+      schema: JOB_SCHEMA,
+      migrate: false,
+      max: 2,
+      application_name: "openbrf-jobs-probe",
+      cronMonitorIntervalSeconds: 1,
+    });
+    boss.on("error", (error) => {
+      passErrors.push(error);
+    });
+    return boss;
+  }
+
+  /** What the cron passes of {@link cronPasses} reported as failed. */
+  const passErrors: unknown[] = [];
+
+  /**
+   * Runs cron passes until none of the occurrences waits or is being sent.
+   */
   async function sentOn(ids: string[]): Promise<void> {
-    await waitFor(async () => {
-      const [row] = await prisma.$queryRawUnsafe<{ pending: bigint }[]>(
-        `SELECT count(*)::bigint AS pending FROM pgboss.job
-         WHERE name = '__pgboss__send-it' AND id = ANY($1::uuid[])
-           AND state IN ('created', 'retry', 'active')`,
-        ids,
-      );
-      return row?.pending === 0n;
-    }, 25_000);
+    const passes = cronPasses();
+    await passes.start();
+    try {
+      await waitFor(async () => {
+        const [row] = await prisma.$queryRawUnsafe<{ pending: bigint }[]>(
+          `SELECT count(*)::bigint AS pending FROM pgboss.job
+           WHERE name = '__pgboss__send-it' AND id = ANY($1::uuid[])
+             AND state IN ('created', 'retry', 'active')`,
+          ids,
+        );
+        return row?.pending === 0n;
+      }, 25_000);
+    } finally {
+      await passes.stop();
+    }
   }
 
   function asRole(): string {
@@ -354,10 +388,16 @@ describe("deleting a removed plugin's queues as the runtime role", () => {
       await queue.deleteQueuesUnder(under);
     }
     await runtime.onModuleDestroy();
+    // What this file's occurrences left on pg-boss's own queue, which is
+    // shared: one sent on stays there as completed, and a cron pass files a
+    // completed row there beside each job it sends for a schedule of minute
+    // precision.
     await prisma.$executeRawUnsafe(
       `DELETE FROM pgboss.job
-       WHERE name = '__pgboss__send-it' AND id = ANY($1::uuid[])`,
-      forwards,
+       WHERE name = '__pgboss__send-it'
+         AND (starts_with(data->>'name', $1) OR starts_with(data->>'name', $2))`,
+      prefix,
+      siblingPrefix,
     );
     await runtimePrisma.$disconnect();
     await prisma.$executeRawUnsafe(`DROP OWNED BY ${role}`);
@@ -429,12 +469,13 @@ describe("deleting a removed plugin's queues as the runtime role", () => {
     expect(await queuedJobs(`${prefix}notify`)).toBe(1);
   }, 30_000);
 
-  it("deletes the cron occurrences still to be sent to its queues, and no other plugin's", async () => {
-    // A cron pass puts a due occurrence on pg-boss's own queue, naming the
-    // schedule's queue in its data, and a worker sends it on from there
-    // without asking whether the schedule is still there. Held back here, so
-    // the occurrences are still waiting when the queues are deleted and when
-    // the next package creates its queue again under the same name.
+  it("deletes the cron occurrences an earlier release queued for its queues, and no other plugin's", async () => {
+    // A cron pass of pg-boss before 12.40 put a due occurrence on pg-boss's
+    // own queue, naming the schedule's queue in its data, and a later
+    // release's pass sends it on from there without asking whether the
+    // schedule is still there. Held back here, so the occurrences are still
+    // waiting when the queues are deleted and when the next package creates
+    // its queue again under the same name.
     const nightly = `${prefix}nightly`;
     const siblingNightly = `${siblingPrefix}nightly`;
     await runtime.schedule(nightly, "0 3 * * *", { run: 1 });
@@ -451,13 +492,13 @@ describe("deleting a removed plugin's queues as the runtime role", () => {
     await runtime.deleteQueuesUnder(prefix);
     // The next package's queue under the same name.
     await runtime.ensureQueue(nightly);
-    // Both made due, and the worker sends on what is still waiting.
+    // Both made due, and a cron pass sends on what is still waiting.
     await prisma.$executeRawUnsafe(
       `UPDATE pgboss.job SET start_after = now()
        WHERE name = '__pgboss__send-it' AND id = ANY($1::uuid[])`,
       [removed, kept],
     );
-    // The worker sends a batch's occurrences side by side, so one job landing
+    // A pass sends a batch's occurrences side by side, so one job landing
     // says nothing of the other.
     await sentOn([removed, kept]);
 
@@ -466,11 +507,98 @@ describe("deleting a removed plugin's queues as the runtime role", () => {
   }, 40_000);
 
   it("never hands the next package an occurrence a cron pass read before the deletion", async () => {
-    // A cron pass reads every schedule, then puts their due occurrences on
-    // pg-boss's own queue in a statement of its own. One that read this
-    // plugin's schedule before its queues were deleted puts the occurrence on
-    // after, in this process or any other, where the deletion can neither see
-    // it nor wait for it.
+    // A cron pass reads every schedule, then sends their due occurrences in a
+    // statement of its own. Held between the two here, while this plugin's
+    // queues are deleted and the next package under the id makes its own
+    // queue and schedule under the same name: the statement finds neither the
+    // schedule it read nor one it may send for in its place.
+    const pass = `${prefix}pass`;
+    const siblingPass = `${siblingPrefix}pass`;
+    const received: unknown[] = [];
+    const siblingReceived: unknown[] = [];
+    await runtime.work(siblingPass, (data) => {
+      siblingReceived.push(data);
+    });
+    // Every minute and made two minutes ago, so a pass finds an occurrence of
+    // each due whenever it runs.
+    const madeEarlier = (name: string) =>
+      prisma.$executeRawUnsafe(
+        `UPDATE pgboss.schedule SET sent_on = now() - interval '2 minutes'
+         WHERE name = $1`,
+        name,
+      );
+    for (const [name, from] of [
+      [pass, "removed"],
+      [siblingPass, "sibling"],
+    ] as const) {
+      await runtime.schedule(name, "* * * * *", { from });
+      await madeEarlier(name);
+    }
+
+    const passes = cronPasses();
+    const db = passes.getDb();
+    const executeSql = db.executeSql.bind(db);
+    let held = false;
+    const spy = vi
+      .spyOn(db, "executeSql")
+      .mockImplementation(async (text: string, values?: unknown[]) => {
+        const payload = values?.[0];
+        const sending =
+          text.includes("claimed AS (") &&
+          typeof payload === "string" &&
+          payload.includes(JSON.stringify(pass));
+        if (sending && !held) {
+          held = true;
+          await runtime.deleteQueuesUnder(prefix);
+          // The next package under the id.
+          await runtime.work(pass, (data) => {
+            received.push(data);
+          });
+          await runtime.schedule(pass, "* * * * *", { from: "next" });
+          await madeEarlier(pass);
+        }
+        return executeSql(text, values);
+      });
+
+    await passes.start();
+    try {
+      // The held pass sends now, and a later pass the next package's own.
+      await waitFor(async () => {
+        const [row] = await prisma.$queryRawUnsafe<{ waiting: bigint }[]>(
+          `SELECT count(*)::bigint AS waiting FROM pgboss.job
+           WHERE name = ANY($1::text[]) AND state IN ('created', 'retry', 'active')`,
+          [pass, siblingPass],
+        );
+        return (
+          held &&
+          row?.waiting === 0n &&
+          received.length > 0 &&
+          siblingReceived.length > 0
+        );
+      }, 25_000);
+    } finally {
+      await passes.stop();
+      spy.mockRestore();
+    }
+
+    // One a minute, so a case that crosses a minute may see two.
+    expect(new Set(received.map((data) => JSON.stringify(data)))).toEqual(
+      new Set([JSON.stringify({ from: "next" })]),
+    );
+    // The plugin whose id starts with this one's keeps what it scheduled.
+    expect(
+      new Set(siblingReceived.map((data) => JSON.stringify(data))),
+    ).toEqual(new Set([JSON.stringify({ from: "sibling" })]));
+    expect(passErrors).toEqual([]);
+  }, 60_000);
+
+  it("never hands the next package an occurrence an earlier release queued after the deletion", async () => {
+    // A process still running pg-boss before 12.40 against the same database
+    // reads every schedule, then puts their due occurrences on pg-boss's own
+    // queue in a statement of its own. One that read this plugin's schedule
+    // before its queues were deleted puts the occurrence on after, where the
+    // deletion can neither see it nor wait for it, and a later release's pass
+    // sends it on to the queue made again under the name.
     const late = `${prefix}late`;
     const siblingLate = `${siblingPrefix}late`;
     await runtime.schedule(late, "0 3 * * *", { from: "removed" });
@@ -501,7 +629,7 @@ describe("deleting a removed plugin's queues as the runtime role", () => {
     const next = await read(late);
 
     // The held pass puts its occurrences on now, and a later pass the next
-    // package's own. Then the worker sends them on, and the handlers run.
+    // package's own. Then a pass sends them on, and the handlers run.
     const ids: string[] = [];
     for (const { name, key, data, options } of [...held, next]) {
       ids.push(await forward({ name, key, data, options }));
@@ -562,7 +690,9 @@ describe("deleting a removed plugin's queues as the runtime role", () => {
       }
       return schedule;
     };
-    // What a pass read, held until the deletion and the next package's queue.
+    // What a pass of pg-boss before 12.40, in a process still running an
+    // earlier release, read: held until the deletion and the next package's
+    // queue.
     const held = [await read(legacy), await read(siblingLegacy)];
 
     await runtime.deleteQueuesUnder(prefix);
@@ -582,7 +712,7 @@ describe("deleting a removed plugin's queues as the runtime role", () => {
     await runtime.send(legacy, { sent: "next" });
 
     // The held pass puts its occurrences on now, a later pass the next
-    // package's own, and the worker sends them on to the handlers.
+    // package's own, and a pass sends them on to the handlers.
     const ids: string[] = [];
     for (const { name, key, data, options } of [...held, next]) {
       ids.push(await forward({ name, key, data, options }));
@@ -612,10 +742,12 @@ describe("deleting a removed plugin's queues as the runtime role", () => {
   }, 60_000);
 
   it("deletes an occurrence that fails while being sent, once it waits again", async () => {
-    // pg-boss sends an occurrence on with a retry left. Being sent while the
-    // deletion reads, it is waited for; failed just after a statement that
-    // deleted, it is waiting again before the deletion next counts what is
-    // left, and is neither being sent nor among what that statement deleted.
+    // An occurrence an earlier release queued, which a cron pass is sending
+    // on, waits again where that pass stops before it is done. Being sent
+    // while the deletion reads, it is waited for; waiting again just after a
+    // statement that deleted, it is waiting before the deletion next counts
+    // what is left, and is neither being sent nor among what that statement
+    // deleted.
     const failing = await forward(
       { name: `${prefix}failing`, key: "", data: {}, options: {} },
       3_600,
