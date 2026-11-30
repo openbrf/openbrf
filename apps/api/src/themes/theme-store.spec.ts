@@ -1,4 +1,11 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -406,5 +413,53 @@ describe("a removal", () => {
     expect(await readdir(join(dataDirectory, "themes"))).toEqual([
       "example-theme",
     ]);
+  });
+});
+
+/**
+ * A theme id is the one segment of every path the store builds that comes from
+ * a request. The controller's schema holds it to the package rules; the store
+ * holds it to naming one directory directly under the root, whatever reached
+ * it.
+ */
+describe("a theme id that is not one directory under the root", () => {
+  const escaping = [
+    "..",
+    "../outside",
+    "nested/theme",
+    "/etc",
+    ".staging-example-theme-000000000000",
+  ];
+
+  it("reads nothing", async () => {
+    await mkdir(join(dataDirectory, "outside"), { recursive: true });
+    await writeFile(join(dataDirectory, "outside", "theme.json"), "{}", "utf8");
+    await install("example-theme", filesOf({ "theme.json": "{}" }));
+
+    for (const themeId of escaping) {
+      expect(await store.readAsset(themeId, "theme.json")).toBeNull();
+    }
+    // The volume's own files, one level above the themes, stay unreachable.
+    expect(await store.readAsset("..", "outside/theme.json")).toBeNull();
+  });
+
+  it("writes nothing", async () => {
+    for (const themeId of escaping) {
+      await expect(
+        store.stage(themeId, filesOf({ "theme.json": "{}" })),
+      ).rejects.toThrow(/may not start with a dot|does not name a directory/);
+    }
+    expect(await readdir(dataDirectory)).toEqual([]);
+  });
+
+  it("moves nothing", async () => {
+    await mkdir(join(dataDirectory, "outside"), { recursive: true });
+
+    for (const themeId of escaping) {
+      await expect(store.detach(themeId)).rejects.toThrow(
+        /may not start with a dot|does not name a directory/,
+      );
+    }
+    expect(await readdir(dataDirectory)).toEqual(["outside"]);
   });
 });

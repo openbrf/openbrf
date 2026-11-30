@@ -69,8 +69,20 @@ export class ThemeStore {
     return resolve(join(this.env.OPENBRF_DATA_DIR, "themes"));
   }
 
+  /**
+   * The directory a theme's files sit in.
+   *
+   * A theme id is checked by the package rules before it gets here, but it is
+   * also the one segment of every path below that comes from a request, so the
+   * store proves on its own that it names a single directory directly under the
+   * root, and not one of the store's own `.staging-`, `.replaced-` or
+   * `.removed-` names.
+   */
   directoryFor(themeId: string): string {
-    return join(this.root, themeId);
+    if (themeId.startsWith(".")) {
+      throw new Error("A theme id may not start with a dot.");
+    }
+    return this.entryUnderRoot(themeId);
   }
 
   /**
@@ -85,9 +97,9 @@ export class ThemeStore {
    */
   async stage(themeId: string, files: ThemeArchiveFiles): Promise<StagedTheme> {
     const suffix = randomBytes(6).toString("hex");
-    const staging = join(this.root, `.staging-${themeId}-${suffix}`);
     const target = this.directoryFor(themeId);
-    const displaced = join(this.root, `.replaced-${themeId}-${suffix}`);
+    const staging = this.entryUnderRoot(`.staging-${themeId}-${suffix}`);
+    const displaced = this.entryUnderRoot(`.replaced-${themeId}-${suffix}`);
 
     await mkdir(staging, { recursive: true });
 
@@ -176,8 +188,7 @@ export class ThemeStore {
    */
   async detach(themeId: string): Promise<DetachedTheme> {
     const target = this.directoryFor(themeId);
-    const tombstone = join(
-      this.root,
+    const tombstone = this.entryUnderRoot(
       `.removed-${themeId}-${randomBytes(6).toString("hex")}`,
     );
 
@@ -230,17 +241,37 @@ export class ThemeStore {
   }
 
   /**
+   * Resolves a name and proves the result is one directory directly under the
+   * root.
+   *
+   * Every directory the store touches - a theme's own, and the staging,
+   * displaced and removed ones beside it - is named through here, so an id
+   * that is `..`, holds a slash or is an absolute path names nothing on the
+   * volume, whichever check before this one let it through.
+   */
+  private entryUnderRoot(name: string): string {
+    const root = this.root;
+    const target = resolve(root, name);
+    if (!target.startsWith(root + sep) || dirname(target) !== root) {
+      throw new Error(`A theme path does not name a directory under ${root}.`);
+    }
+    return target;
+  }
+
+  /**
    * Joins a path and proves the result stays inside the directory.
    *
    * The package path rules already refuse `..`, an absolute path and a
    * backslash. This is the check that does not depend on those rules being
-   * complete: whatever the path was, the resolved result must still be under
-   * the theme's own directory or nothing is read or written.
+   * complete: whatever the path was, the resolved result must be strictly
+   * below the theme's own directory, and so below the root, or nothing is read
+   * or written. The directory itself is not a file and is refused as well.
    */
   private containedPath(directory: string, path: string): string {
+    const root = this.root;
     const base = resolve(directory);
-    const target = resolve(join(base, path));
-    if (target !== base && !target.startsWith(base + sep)) {
+    const target = resolve(base, path);
+    if (!target.startsWith(base + sep) || !target.startsWith(root + sep)) {
       throw new Error(`The path ${path} escapes ${base}.`);
     }
     return target;
