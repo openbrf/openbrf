@@ -18,12 +18,13 @@ services:
     # registers the association is legally obliged to retain and to produce on
     # request; destroying them is a statutory failure, not an inconvenience.
     # Real data moves between majors by dump and restore or `pg_upgrade`, never
-    # by recreating the volume.
+    # by recreating the volume (docs/backup-and-restore.md, "Moving between
+    # PostgreSQL major versions").
     #
     # Pinned by digest, the same one as docker-compose.prod.yml and CI: a
     # mutable tag lets the server the integration tests prove the guards
     # against drift from the one an association runs.
-    image: postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
+    image: postgres:19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
     restart: unless-stopped
     environment:
       POSTGRES_USER: openbrf
@@ -38,8 +39,8 @@ services:
       # DATABASE_URL has to name the same port.
       - "127.0.0.1:${OPENBRF_DB_PORT:-5432}:5432"
     volumes:
-      # PostgreSQL 18 moved PGDATA to a version-scoped path
-      # (/var/lib/postgresql/18/docker) and raised its declared VOLUME to
+      # From PostgreSQL 18 on, PGDATA is a version-scoped path
+      # (/var/lib/postgresql/<major>/docker) and the declared VOLUME is
       # /var/lib/postgresql. Mounting the pre-18 /var/lib/postgresql/data here
       # leaves the real data directory outside this named volume, and the
       # entrypoint then classifies the stale mount as unused legacy data and

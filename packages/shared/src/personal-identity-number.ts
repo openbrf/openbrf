@@ -308,6 +308,20 @@ const DASH_ANYWHERE = new RegExp(`[${DASH}]`, "gu");
 const SEPARATOR_RUN = new RegExp(`${SEPARATOR.source}+`, "gu");
 
 /**
+ * Why a function here refused a value that is not a string, before iterating it.
+ *
+ * The free text these functions take comes from request bodies, and they walk
+ * it one character at a time. The schemas at the API's edge already bound
+ * every such field's length, but a value that reached here without one - an
+ * array, or an object with a `length` of its own - would be walked element by
+ * element for as long as it claimed to be. The type says string; the check
+ * makes it hold at run time too. It is written out in each function rather than
+ * called, so a static analysis that follows the text sees the check where the
+ * text is walked.
+ */
+const NOT_A_STRING = "Free text must be a string.";
+
+/**
  * Whether a character is dropped from free text before it is stored or scanned.
  *
  * Invisible, and not a separator: dropping a separator would join the two
@@ -336,6 +350,9 @@ function isDropped(character: string): boolean {
  * in the original.
  */
 export function normalizeFreeText(text: string): string {
+  if (typeof text !== "string") {
+    throw new TypeError(NOT_A_STRING);
+  }
   let kept = "";
   for (const character of text) {
     if (!isDropped(character)) {
@@ -374,6 +391,9 @@ interface FoldedText {
  * a circled digit) has them share one.
  */
 function foldForScan(text: string): FoldedText {
+  if (typeof text !== "string") {
+    throw new TypeError(NOT_A_STRING);
+  }
   const folded: FoldedText = { text: "", starts: [], ends: [] };
   let offset = 0;
 
@@ -527,6 +547,9 @@ function yearsFrom(date: Date, years: number): Date {
 export function scanForPersonalIdentityNumberCandidates(
   text: string,
 ): PersonalIdentityNumberMatch[] {
+  if (typeof text !== "string") {
+    throw new TypeError(NOT_A_STRING);
+  }
   // The pattern's own flags: without `u`, `\p{Pd}` and `\p{Z}` are not classes
   // but the letters in them, and `811228p9874` would be a candidate.
   return [

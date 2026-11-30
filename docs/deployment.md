@@ -453,6 +453,13 @@ follow as well:
 5. Otherwise, stop it, restore both halves of the backup, and start the
    previous image by its digest, under the previous release's files.
 
+A target release that moves the bundled database to a new PostgreSQL major
+version says so in its release notes. Its new server does not start on the old
+volume, so the data has to be moved first: steps 1 to 3 are then those of
+[Moving between PostgreSQL major versions](backup-and-restore.md#moving-between-postgresql-major-versions),
+which keep the old cluster as the rollback, and its rollback takes the place of
+step 5.
+
 ## Three database roles, and why
 
 The member register and the audit log are append-only, enforced by triggers in

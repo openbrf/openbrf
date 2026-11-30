@@ -838,6 +838,7 @@ export const HARMLESS_SETTINGS = new Set([
   "jit_optimize_above_cost",
   "lock_timeout",
   "maintenance_work_mem",
+  "min_eager_agg_group_size",
   "min_parallel_index_scan_size",
   "min_parallel_table_scan_size",
   "parallel_setup_cost",

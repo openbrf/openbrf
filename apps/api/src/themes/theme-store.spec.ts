@@ -1,4 +1,11 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -406,5 +413,124 @@ describe("a removal", () => {
     expect(await readdir(join(dataDirectory, "themes"))).toEqual([
       "example-theme",
     ]);
+  });
+});
+
+/**
+ * A theme id is the one segment of every path the store builds that comes from
+ * a request. The controller's schema holds it to the package rules; the store
+ * holds it to being one literal segment, whatever reached it. The aliases are
+ * the ones a check on the resolved path alone lets through: they normalize to a
+ * directory directly under the root, but not to the one the id names.
+ */
+describe("a theme id that is not one literal directory name", () => {
+  const RESERVED = ".staging-example-theme-000000000000";
+  const refused =
+    /may not be empty|may not start with a dot|may not hold a separator|does not name a directory/;
+  const refusedIds = [
+    "",
+    ".",
+    "..",
+    "../outside",
+    "nested/theme",
+    "nested\\theme",
+    "/etc",
+    "other/../example-theme",
+    `other/../${RESERVED}`,
+    "other\\..\\example-theme",
+    "example-theme/",
+    "example-theme/.",
+    "example\0-theme",
+    RESERVED,
+    ".replaced-example-theme-000000000000",
+    ".removed-example-theme-000000000000",
+  ];
+
+  /** A theme and a reserved working directory that no alias may reach. */
+  async function seedVictims(): Promise<string[]> {
+    await install("example-theme", filesOf({ "theme.json": "victim" }));
+    await install("other", filesOf({ "theme.json": "other" }));
+    await mkdir(join(dataDirectory, "themes", RESERVED), { recursive: true });
+    await writeFile(
+      join(dataDirectory, "themes", RESERVED, "theme.json"),
+      "reserved",
+      "utf8",
+    );
+    await mkdir(join(dataDirectory, "outside"), { recursive: true });
+    await writeFile(join(dataDirectory, "outside", "theme.json"), "{}", "utf8");
+    return (await readdir(dataDirectory, { recursive: true })).sort();
+  }
+
+  it("names no directory", () => {
+    for (const themeId of refusedIds) {
+      expect(
+        () => store.directoryFor(themeId),
+        JSON.stringify(themeId),
+      ).toThrow(refused);
+    }
+  });
+
+  it("reads nothing", async () => {
+    await seedVictims();
+
+    for (const themeId of refusedIds) {
+      expect(
+        await store.readAsset(themeId, "theme.json"),
+        JSON.stringify(themeId),
+      ).toBeNull();
+    }
+    // The volume's own files, one level above the themes, stay unreachable.
+    expect(await store.readAsset("..", "outside/theme.json")).toBeNull();
+    // The aliases would have returned these two if they had been resolved.
+    expect(
+      await store.readAsset("other/../example-theme", "theme.json"),
+    ).toBeNull();
+    expect(
+      await store.readAsset(`other/../${RESERVED}`, "theme.json"),
+    ).toBeNull();
+    // The themes themselves still read.
+    expect(
+      (await store.readAsset("example-theme", "theme.json"))?.toString(),
+    ).toBe("victim");
+  });
+
+  it("writes nothing", async () => {
+    const before = await seedVictims();
+
+    for (const themeId of refusedIds) {
+      await expect(
+        store.stage(themeId, filesOf({ "theme.json": "{}" })),
+        JSON.stringify(themeId),
+      ).rejects.toThrow(refused);
+    }
+    expect((await readdir(dataDirectory, { recursive: true })).sort()).toEqual(
+      before,
+    );
+  });
+
+  it("moves nothing", async () => {
+    const before = await seedVictims();
+
+    for (const themeId of refusedIds) {
+      await expect(
+        store.detach(themeId),
+        JSON.stringify(themeId),
+      ).rejects.toThrow(refused);
+    }
+    expect((await readdir(dataDirectory, { recursive: true })).sort()).toEqual(
+      before,
+    );
+    expect(
+      await readFile(
+        join(dataDirectory, "themes", RESERVED, "theme.json"),
+        "utf8",
+      ),
+    ).toBe("reserved");
+    expect(
+      await readFile(
+        join(dataDirectory, "themes", "example-theme", "theme.json"),
+        "utf8",
+      ),
+    ).toBe("victim");
   });
 });
