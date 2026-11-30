@@ -74,13 +74,25 @@ export class ThemeStore {
    *
    * A theme id is checked by the package rules before it gets here, but it is
    * also the one segment of every path below that comes from a request, so the
-   * store proves on its own that it names a single directory directly under the
-   * root, and not one of the store's own `.staging-`, `.replaced-` or
-   * `.removed-` names.
+   * store proves on its own that it is one literal path segment - no separator,
+   * no NUL, not `.` or `..` and not an absolute path - and not one of the
+   * store's own `.staging-`, `.replaced-` or `.removed-` names. That is checked
+   * on the id as given, before anything resolves it: `other/../example-theme`
+   * normalizes to a directory directly under the root, and so would pass a
+   * check made only on the resolved path, while naming a different theme than
+   * the id says.
    */
   directoryFor(themeId: string): string {
+    if (typeof themeId !== "string" || themeId === "") {
+      throw new Error("A theme id may not be empty.");
+    }
     if (themeId.startsWith(".")) {
       throw new Error("A theme id may not start with a dot.");
+    }
+    if (["/", "\\", "\0"].some((character) => themeId.includes(character))) {
+      throw new Error(
+        "A theme id is one path segment and may not hold a separator.",
+      );
     }
     return this.entryUnderRoot(themeId);
   }

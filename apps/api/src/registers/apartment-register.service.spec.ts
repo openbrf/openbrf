@@ -1,3 +1,4 @@
+import type { TransferReportBasis } from "../generated/prisma/client";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { AuditLogService } from "../audit/audit-log.service";
@@ -114,5 +115,75 @@ describe("ApartmentRegisterService.recordApartmentShares", () => {
     expect(lockedBackward).toEqual(lockedForward);
     expect(forward).toEqual(lockedForward);
     expect(backward).toEqual(lockedForward);
+  });
+});
+
+/**
+ * The case of 3 kap. 3 § a transfer is recorded under comes from a request.
+ * The schema in front of the controller refuses a value outside the enum, so
+ * the service is exercised below it: what is asserted is that the service
+ * refuses such a value itself, before it opens a transaction, writes the audit
+ * log or enters a duty in the ledger. A lookup table indexed by the basis
+ * answered `constructor` and `toString` with a function of `Object.prototype`
+ * and went on to write.
+ */
+describe("ApartmentRegisterService.recordReportBasis", () => {
+  const transfer = {
+    id: "transfer-1",
+    apartmentId: "apartment-1",
+    kind: "TRANSFER",
+    reportBasis: null,
+    transferredOn: new Date("2026-03-02T00:00:00.000Z"),
+    membershipDecidedOn: null,
+  };
+
+  function serviceRecording() {
+    const transaction = vi.fn(() => Promise.resolve(undefined));
+    const record = vi.fn(() => Promise.resolve());
+    const findUnique = vi.fn(() => Promise.resolve(transfer));
+    const service = new ApartmentRegisterService(
+      {
+        transfer: { findUnique },
+        $transaction: transaction,
+      } as unknown as PrismaService,
+      {} as FieldEncryptionService,
+      { record } as unknown as AuditLogService,
+      {} as RegisterReportMailerService,
+    );
+    return { service, transaction, record };
+  }
+
+  it.each(["constructor", "toString", "valueOf", "hasOwnProperty"])(
+    "refuses %s, a property of every object, before anything is written",
+    async (basis) => {
+      const { service, transaction, record } = serviceRecording();
+
+      await expect(
+        service.recordReportBasis({
+          actorPersonId: "person-1",
+          transferId: transfer.id,
+          basis: basis as unknown as TransferReportBasis,
+        }),
+      ).rejects.toThrow(`${basis} is not a case of 3 kap. 3 §.`);
+
+      expect(transaction).not.toHaveBeenCalled();
+      expect(record).not.toHaveBeenCalled();
+    },
+  );
+
+  it("opens the window on the day of the overgang for a case that has no decision", async () => {
+    const { service, transaction } = serviceRecording();
+
+    // The transaction stand-in returns nothing, so what follows it fails; what
+    // is asserted is only that a case of the enum gets as far as opening it.
+    await service
+      .recordReportBasis({
+        actorPersonId: "person-1",
+        transferId: transfer.id,
+        basis: "ALREADY_MEMBER",
+      })
+      .catch(() => undefined);
+
+    expect(transaction).toHaveBeenCalledTimes(1);
   });
 });
