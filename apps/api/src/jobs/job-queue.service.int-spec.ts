@@ -527,41 +527,49 @@ describe("deleting a removed plugin's queues as the runtime role", () => {
          WHERE name = $1`,
         name,
       );
-    for (const [name, from] of [
-      [pass, "removed"],
-      [siblingPass, "sibling"],
-    ] as const) {
-      await runtime.schedule(name, "* * * * *", { from });
-      await madeEarlier(name);
-    }
-
+    // Whichever cron pass sends first is the one held: this case's own, every
+    // second, or the service's own, every 30. Both are real passes, so the
+    // service's sending the due occurrences ahead of the probe leaves the case
+    // as valid as the other way round.
     const passes = cronPasses();
-    const db = passes.getDb();
-    const executeSql = db.executeSql.bind(db);
     let held = false;
-    const spy = vi
-      .spyOn(db, "executeSql")
-      .mockImplementation(async (text: string, values?: unknown[]) => {
-        const payload = values?.[0];
-        const sending =
-          text.includes("claimed AS (") &&
-          typeof payload === "string" &&
-          payload.includes(JSON.stringify(pass));
-        if (sending && !held) {
-          held = true;
-          await runtime.deleteQueuesUnder(prefix);
-          // The next package under the id.
-          await runtime.work(pass, (data) => {
-            received.push(data);
-          });
-          await runtime.schedule(pass, "* * * * *", { from: "next" });
-          await madeEarlier(pass);
-        }
-        return executeSql(text, values);
-      });
-
-    await passes.start();
+    const hold = (boss: PgBoss) => {
+      const db = boss.getDb();
+      const executeSql = db.executeSql.bind(db);
+      return vi
+        .spyOn(db, "executeSql")
+        .mockImplementation(async (text: string, values?: unknown[]) => {
+          const payload = values?.[0];
+          const sending =
+            text.includes("claimed AS (") &&
+            typeof payload === "string" &&
+            payload.includes(JSON.stringify(pass));
+          if (sending && !held) {
+            held = true;
+            await runtime.deleteQueuesUnder(prefix);
+            // The next package under the id.
+            await runtime.work(pass, (data) => {
+              received.push(data);
+            });
+            await runtime.schedule(pass, "* * * * *", { from: "next" });
+            await madeEarlier(pass);
+          }
+          return executeSql(text, values);
+        });
+    };
+    const spies = [hold(passes), hold(runtime.instance)];
     try {
+      // Scheduled only now that both passes are held, so neither sent them
+      // before.
+      for (const [name, from] of [
+        [pass, "removed"],
+        [siblingPass, "sibling"],
+      ] as const) {
+        await runtime.schedule(name, "* * * * *", { from });
+        await madeEarlier(name);
+      }
+
+      await passes.start();
       // The held pass sends now, and a later pass the next package's own.
       await waitFor(async () => {
         const [row] = await prisma.$queryRawUnsafe<{ waiting: bigint }[]>(
@@ -578,7 +586,9 @@ describe("deleting a removed plugin's queues as the runtime role", () => {
       }, 25_000);
     } finally {
       await passes.stop();
-      spy.mockRestore();
+      for (const spy of spies) {
+        spy.mockRestore();
+      }
     }
 
     // One a minute, so a case that crosses a minute may see two.
