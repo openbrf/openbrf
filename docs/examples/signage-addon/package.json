@@ -37,14 +37,14 @@
     "@nestjs/common": "^12.0.0"
   },
   "devDependencies": {
-    "@nestjs/common": "12.2.0",
-    "@openbrf/plugin-sdk": "1.5.0",
-    "@types/node": "26.6.5",
+    "@nestjs/common": "12.6.3",
+    "@openbrf/plugin-sdk": "1.7.0",
+    "@types/node": "26.6.11",
     "esbuild": "0.28.2",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
     "typescript": "7.0.2",
-    "vitest": "5.0.5",
+    "vitest": "5.1.2",
     "zod": "4.6.7"
   }
 }

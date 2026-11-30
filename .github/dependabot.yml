@@ -104,3 +104,43 @@ updates:
       packages:
         patterns: ["*"]
         update-types: ["minor", "patch"]
+
+  # Two packages are not members of the workspace and carry a lockfile of their
+  # own, so the entry above never reads them: a third party builds a plugin
+  # with its own lockfile, and these stand for one. Each directory is its own
+  # workspace root (see its pnpm-workspace.yaml), and each needs its own entry.
+  # Same rule as the workspace: minor and patch together, a major alone.
+  #
+  # The reference plugin the integration and end-to-end suites install.
+  - package-ecosystem: npm
+    directory: /fixtures/example-plugin
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      example-plugin:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  # The sample addon in docs/examples/signage-addon, which an integration suite
+  # builds, installs and runs. It depends on the published plugin SDK.
+  - package-ecosystem: npm
+    directory: /docs/examples/signage-addon
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      signage-addon:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  # docker/pnpm is left out on purpose. It pins the pnpm the production image
+  # builds with, and the image build fails when that version and `packageManager`
+  # in the root package.json differ, so a bump of one alone is a red pull
+  # request. The two move together, by hand, with the runtimes.
