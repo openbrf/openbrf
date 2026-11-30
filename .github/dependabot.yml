@@ -8,7 +8,12 @@
 #
 # Grouped and weekly on purpose. Every pull request here costs a review, and a
 # reviewer reading one pull request of twelve patch bumps reads more of it than
-# a reviewer closing twelve.
+# a reviewer closing twelve. An entry that covers one package has nothing to
+# group, so it has no `groups`: Dependabot titles a group of one "bump <package>
+# from <a> to <b> in <directory> in the <group> group across 1 directory",
+# which for a long package name or version is past commitlint's 100-column
+# header limit, and an ungrouped update "bump <package> from <a> to <b> in
+# <directory>". Add `groups` back when an entry comes to cover several.
 version: 2
 
 updates:
@@ -21,12 +26,13 @@ updates:
     # main, or by rebase, with its commits as they are, so CI lints the title
     # and every commit with commitlint. `chore` with the scope Dependabot adds
     # gives `chore(deps): ...`, which the conventional config accepts.
+    #
+    # No group: the Dockerfile names one external image (node), and a group of
+    # one gets the long title "... in the docker group across 1 directory",
+    # where an ungrouped update is "bump node from <a> to <b> in /".
     commit-message:
       prefix: chore
       include: scope
-    groups:
-      docker:
-        patterns: ["*"]
 
   # Compose files are a separate ecosystem rather than part of the one above,
   # and this is what keeps the Postgres digest current in docker-compose.prod.yml
@@ -52,6 +58,10 @@ updates:
   # The Semgrep image the scan runs in. A workflow names an image only in a
   # variable, which no updater reads, so the pin is the FROM line of a
   # Dockerfile of its own that is never built; semgrep.yml reads it from there.
+  #
+  # No group, for the reason given for the entry above: one package, and a
+  # group of one is retitled "... in the semgrep group across 1 directory" on
+  # every rebase, which is past commitlint's 100-column header limit.
   - package-ecosystem: docker
     directory: /docker/semgrep
     schedule:
@@ -59,9 +69,6 @@ updates:
     commit-message:
       prefix: chore
       include: scope
-    groups:
-      semgrep:
-        patterns: ["*"]
 
   # The `uses:` pins in .github/workflows, which are commit SHAs. Dependabot
   # rewrites the SHA and the version comment beside it together.
@@ -78,6 +85,7 @@ updates:
 
   # The dev container's features, which .devcontainer/devcontainer.json names
   # by major version and .devcontainer/devcontainer-lock.json pins by digest.
+  # No group while there is one feature, for the reason given above.
   - package-ecosystem: devcontainers
     directory: /
     schedule:
@@ -85,9 +93,6 @@ updates:
     commit-message:
       prefix: chore
       include: scope
-    groups:
-      devcontainers:
-        patterns: ["*"]
 
   # The workspace. Minor and patch updates arrive as one pull request per week;
   # a major arrives on its own, because a major is a change to read rather than
