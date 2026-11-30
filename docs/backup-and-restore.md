@@ -411,9 +411,10 @@ Not needed when the key is supplied through `OPENBRF_ENCRYPTION_KEY`; keep the
 **3. Stop the application, back up, and stop the database.** This is the
 backup of [Taking a backup](#taking-a-backup), with three differences. The
 application is not started again at the end: nothing may write between the
-backup and the move, or the backup is no longer the rollback. Both halves are
-read back once written. And every table's row count is written beside them, to
-compare with the new server's. Run it with the running release's files still in
+backup and the move, or the backup is no longer the rollback. Both halves get a
+sanity check once written, which is not a proof: the test restore of
+[Storing a backup](#storing-a-backup) is. And every table's row count is
+written beside them, to compare with the new server's. Run it with the running release's files still in
 place:
 
 ```sh
@@ -436,7 +437,11 @@ docker compose -f docker-compose.prod.yml --env-file .env.production \
   -c 'tar -cf - -C /data --exclude=./keys --exclude=./credentials .' \
   > "${OUT}/data.tar"
 
-# Both halves read back: pg_restore and tar fail on a truncated file.
+# A sanity check of both halves, not a proof. pg_restore --list reads only the
+# dump's table of contents, so a dump cut off inside its table data still
+# passes. tar -tf fails on a file cut inside a member, but an archive cut at a
+# member boundary lists without the members after it. Only the test restore
+# shows that either half is complete.
 docker compose -f docker-compose.prod.yml --env-file .env.production \
   exec -T db pg_restore --list < "${OUT}/openbrf.dump" > /dev/null
 tar -tf "${OUT}/data.tar" > /dev/null
@@ -595,7 +600,9 @@ in the old cluster, and a rollback loses it.
 
 Roll back with this script, run as a script and not line by line, with
 `<stamp>` replaced by the directory step 3 named. It stops at the first command
-that fails, and the instance then stays stopped:
+that fails. A check that fails before the first `stop` leaves the instance
+as it was, running or stopped. Once the script has stopped it, a failure leaves
+it stopped, and it does not start again until the script has run to its end:
 
 ```sh
 #!/bin/sh
@@ -603,8 +610,8 @@ set -eu
 
 ARCHIVE="backups/<stamp>/data.tar"
 
-# Before anything changes: the archive is read once, so one that tar cannot
-# read stops here, and an override in use must have the copy step 1 kept,
+# Before anything changes: the archive's member list is read once, so one that
+# tar cannot read stops here, and an override in use must have the copy step 1 kept,
 # because the target release's copy may differ.
 tar -tf "${ARCHIVE}" > /dev/null
 if [ -f docker-compose.host-port.yml ] &&
