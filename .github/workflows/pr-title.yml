@@ -30,11 +30,69 @@ permissions:
   contents: read
 
 jobs:
+  # Dependabot titles an update of one dependency in a group "bump <package>
+  # from <a> to <b> in <directory> in the <group> group across 1 directory",
+  # which for a package with a long name or version is past commitlint's
+  # 100-column header limit, and it writes the title back each time it rebases.
+  # A pull request lands by squash with its title as the commit message on
+  # main, so linting a shortened title is not enough: the title itself has to
+  # be shortened. Only the group and directory count go, and only when the
+  # title is over the limit.
+  #
+  # A job of its own because it is the one place in this workflow with a token
+  # that can write: it checks out nothing and runs no code from the pull
+  # request, and the job that installs the pull request's dependencies keeps
+  # its read-only token. It runs only on Dependabot's own pull requests in this
+  # repository. A title edited with this token starts no workflow run, so the
+  # job below lints the title this job leaves rather than waiting for an
+  # `edited` event that never comes.
+  dependabot-title:
+    name: Shorten Dependabot title
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]'
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    # Job-level permissions replace the read-only default above. A workflow
+    # Dependabot starts gets a read-only token unless the workflow asks for
+    # more, and this is the one write it needs.
+    permissions:
+      pull-requests: write
+    outputs:
+      title: ${{ steps.shorten.outputs.title }}
+    steps:
+      - name: Shorten the title
+        id: shorten
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        # The current title rather than the one in the event, which a later
+        # edit may already have replaced. A title holds no line break, so it
+        # fits a single output line. scripts/pr-title-workflow.test.mjs runs
+        # this script as written, with `gh` stubbed, from `pnpm lint:guards`.
+        run: |
+          title=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .title)
+          if [ "${#title}" -gt 100 ]; then
+            short=$(printf '%s\n' "$title" \
+              | sed -E 's/ across [0-9]+ director(y|ies)$//; s/ in the [[:alnum:]_.-]+ group$//')
+            if [ "$short" != "$title" ]; then
+              gh api --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
+                -f title="$short" --silent
+              echo "Retitled to: $short"
+              title=$short
+            fi
+          fi
+          printf 'title=%s\n' "$title" >> "$GITHUB_OUTPUT"
+
   pr-title:
     # This job name is what the main ruleset requires. Renaming it detaches
     # the required check, and every pull request then waits on a status that is
     # never reported - change the ruleset in the same breath or not at all.
     name: Validate PR title
+    needs: dependabot-title
+    # Runs whether the job above ran, was skipped or failed. A required check
+    # that is skipped counts as passed, so this job must never be skipped; when
+    # the job above left no title, the event's title is linted as before.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -61,9 +119,10 @@ jobs:
       # message, so the title must follow Conventional Commits. The title
       # reaches the shell through the environment and never through the
       # script's text, where a title holding a quote or `$(...)` would run.
+      # On a Dependabot pull request it is the title the job above left.
       - name: Lint PR title with commitlint
         env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_TITLE: ${{ needs.dependabot-title.outputs.title || github.event.pull_request.title }}
         run: printf "%s\n" "$PR_TITLE" | pnpm exec commitlint
 
       # A pull request rebased onto main lands as its commits instead, each
