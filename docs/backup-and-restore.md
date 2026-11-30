@@ -593,44 +593,75 @@ with the data volume from the same backup.
 Decide straight after step 7: whatever members write to the new server is not
 in the old cluster, and a rollback loses it.
 
+Roll back with this script, run as a script and not line by line, with
+`<stamp>` replaced by the directory step 3 named. It stops at the first command
+that fails, and the instance then stays stopped:
+
 ```sh
-# Stop everything, under the target release's files.
+#!/bin/sh
+set -eu
+
+ARCHIVE="backups/<stamp>/data.tar"
+
+# Before anything changes: the archive is read once, so one that tar cannot
+# read stops here, and an override in use must have the copy step 1 kept,
+# because the target release's copy may differ.
+tar -tf "${ARCHIVE}" > /dev/null
+if [ -f docker-compose.host-port.yml ] &&
+  [ ! -f previous/docker-compose.host-port.yml ]; then
+  echo "previous/ holds no docker-compose.host-port.yml from step 1" >&2
+  exit 1
+fi
+
+# Stop everything.
 docker compose -f docker-compose.prod.yml --env-file .env.production stop
 
 # The new major's directory, set aside rather than deleted, so that no later
-# start of the target release finds it and serves what it holds. When the
-# upgrade stopped before it made one, this says there is no such directory,
-# and there is nothing to set aside.
-docker compose -f docker-compose.prod.yml --env-file .env.production \
-  run --rm --no-deps -T --entrypoint sh db -c \
-  'mv "/var/lib/postgresql/${PG_MAJOR}/docker" "/var/lib/postgresql/${PG_MAJOR}/docker.rolled-back-$(date -u +%Y%m%dT%H%M%SZ)"'
+# start of the target release finds it and serves what it holds. Only under
+# the target release's files: once the previous release's are back, as when
+# the script runs again, the database service is the old one, and its
+# directory is the old cluster.
+if ! cmp -s docker-compose.prod.yml previous/docker-compose.prod.yml; then
+  docker compose -f docker-compose.prod.yml --env-file .env.production \
+    run --rm --no-deps -T --entrypoint sh db -c '
+      new="/var/lib/postgresql/${PG_MAJOR}/docker"
+      if [ -e "${new}" ]; then
+        mv "${new}" "${new}.rolled-back-$(date -u +%Y%m%dT%H%M%SZ)"
+      fi'
+fi
 
 # The previous release's files, with OPENBRF_VERSION at the exact version
 # that ran before: not its release line, which may name a newer one by now.
-cp previous/docker-compose.prod.yml previous/.env.production .
 # With a reverse proxy on the host, its override as well, from step 1: the
-# target release's copy may differ, and the main file publishes no port.
-cp previous/docker-compose.host-port.yml .
+# main file publishes no port.
+cp previous/docker-compose.prod.yml previous/.env.production .
+set -- -f docker-compose.prod.yml
+if [ -f previous/docker-compose.host-port.yml ]; then
+  cp previous/docker-compose.host-port.yml .
+  set -- "$@" -f docker-compose.host-port.yml
+fi
 
 # The data volume, as the backup of step 3 took it. The target release may
 # have changed or added stored files, plugins and themes since, so what is on
 # the volume is removed first, and the archive then puts back exactly what the
 # backup held. keys/ and credentials/ are not in the archive and are kept, and
-# the database lives on its own volume and is not touched. The archive is read
-# once before anything is removed, so a damaged one stops here.
-tar -tf backups/<stamp>/data.tar > /dev/null
+# the database lives on its own volume and is not touched.
 docker compose -f docker-compose.prod.yml --env-file .env.production \
   run --rm --no-deps -T --entrypoint sh app -c '
+    set -e
     find /data -mindepth 1 -maxdepth 1 \
-      ! -name keys ! -name credentials -exec rm -rf -- {} + &&
+      ! -name keys ! -name credentials -exec rm -rf -- {} +
     tar -xf - -C /data' \
-  < backups/<stamp>/data.tar
+  < "${ARCHIVE}"
 
-docker compose -f docker-compose.prod.yml --env-file .env.production up -d
-# or, with a reverse proxy on the host, instead of the line above:
-#   docker compose -f docker-compose.prod.yml -f docker-compose.host-port.yml \
-#     --env-file .env.production up -d
+docker compose "$@" --env-file .env.production up -d
 ```
+
+If the archive cannot be extracted after all, the script stops before the
+start, with the data volume cleared but for `keys/` and `credentials/`. Fix
+what `tar` reports and run the script again: under the previous release's
+files it sets nothing further aside, and it puts the data volume back from the
+start.
 
 With S3 storage, put the bucket back from the copy with the same stamp before
 the last command, as in [Restoring](#restoring). To try the upgrade again later,
