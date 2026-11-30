@@ -275,7 +275,12 @@ describe("deleting a removed plugin's queues as the runtime role", () => {
     return id;
   }
 
-  /** Until none of the occurrences waits or is being sent. */
+  /**
+   * Until none of the occurrences waits or is being sent. pg-boss 12.40 sends a
+   * cron occurrence straight to its queue and no longer works send-it, so these
+   * are what an instance on an earlier release left there: the cron claim
+   * holder forwards them once a pass, 30 seconds by default, hence the time.
+   */
   async function sentOn(ids: string[]): Promise<void> {
     await waitFor(async () => {
       const [row] = await prisma.$queryRawUnsafe<{ pending: bigint }[]>(
@@ -285,7 +290,7 @@ describe("deleting a removed plugin's queues as the runtime role", () => {
         ids,
       );
       return row?.pending === 0n;
-    }, 25_000);
+    }, 50_000);
   }
 
   function asRole(): string {
@@ -463,7 +468,7 @@ describe("deleting a removed plugin's queues as the runtime role", () => {
 
     expect(await queuedJobs(siblingNightly)).toBe(1);
     expect(await queuedJobs(nightly)).toBe(0);
-  }, 40_000);
+  }, 90_000);
 
   it("never hands the next package an occurrence a cron pass read before the deletion", async () => {
     // A cron pass reads every schedule, then puts their due occurrences on
@@ -521,7 +526,7 @@ describe("deleting a removed plugin's queues as the runtime role", () => {
     expect(received).toEqual([{ from: "next" }]);
     // The plugin whose id starts with this one's keeps what it scheduled.
     expect(siblingReceived).toEqual([{ from: "sibling" }]);
-  }, 60_000);
+  }, 90_000);
 
   it("never hands the next package what a schedule an earlier release made holds", async () => {
     // Schedules as an earlier release wrote them, with the data on its own:
@@ -609,7 +614,7 @@ describe("deleting a removed plugin's queues as the runtime role", () => {
     expect(siblingReceived).toEqual([
       { privateFromPreviousPackage: "sibling" },
     ]);
-  }, 60_000);
+  }, 90_000);
 
   it("deletes an occurrence that fails while being sent, once it waits again", async () => {
     // pg-boss sends an occurrence on with a retry left. Being sent while the

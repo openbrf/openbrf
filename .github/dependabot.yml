@@ -97,6 +97,11 @@ updates:
   # The workspace. Minor and patch updates arrive as one pull request per week;
   # a major arrives on its own, because a major is a change to read rather than
   # a number to bump.
+  #
+  # `tar` is left out: apps/api pins it to the version the npm in the base image
+  # bundles, and the Dockerfile stops the build when the two differ. It follows
+  # the base image, so the pin is bumped by hand with the image's Node, not by
+  # a pull request that fails the end-to-end build (#815).
   - package-ecosystem: npm
     directory: /
     schedule:
@@ -105,6 +110,8 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    ignore:
+      - dependency-name: tar
     groups:
       packages:
         patterns: ["*"]
