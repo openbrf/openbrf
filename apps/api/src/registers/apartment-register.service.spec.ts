@@ -138,8 +138,40 @@ describe("ApartmentRegisterService.recordReportBasis", () => {
   };
 
   function serviceRecording() {
-    const transaction = vi.fn(() => Promise.resolve(undefined));
+    const create = vi.fn((args: { data: { triggeredOn: Date } }) =>
+      Promise.resolve({
+        id: "obligation-1",
+        kind: "TRANSFER",
+        apartmentId: transfer.apartmentId,
+        transferId: transfer.id,
+        terminationId: null,
+        reversalId: null,
+        triggeredOn: args.data.triggeredOn,
+        dueOn: new Date("2026-03-16T00:00:00.000Z"),
+      }),
+    );
+    const tx = {
+      transfer: {
+        updateMany: vi.fn(() => Promise.resolve({ count: 1 })),
+        findUniqueOrThrow: vi.fn(() =>
+          Promise.resolve({
+            ...transfer,
+            reportBasis: "ALREADY_MEMBER",
+            price: null,
+            agreementReference: null,
+            agreementDocumentPath: null,
+            fromPerson: null,
+            toPerson: { firstName: "Test", lastName: "Person" },
+          }),
+        ),
+      },
+      registerReportObligation: { create },
+    };
+    const transaction = vi.fn((work: (client: typeof tx) => Promise<unknown>) =>
+      work(tx),
+    );
     const record = vi.fn(() => Promise.resolve());
+    const enqueueNotice = vi.fn(() => Promise.resolve());
     const findUnique = vi.fn(() => Promise.resolve(transfer));
     const service = new ApartmentRegisterService(
       {
@@ -148,9 +180,9 @@ describe("ApartmentRegisterService.recordReportBasis", () => {
       } as unknown as PrismaService,
       {} as FieldEncryptionService,
       { record } as unknown as AuditLogService,
-      {} as RegisterReportMailerService,
+      { enqueueNotice } as unknown as RegisterReportMailerService,
     );
-    return { service, transaction, record };
+    return { service, transaction, record, create, enqueueNotice };
   }
 
   it.each(["constructor", "toString", "valueOf", "hasOwnProperty"])(
@@ -172,18 +204,19 @@ describe("ApartmentRegisterService.recordReportBasis", () => {
   );
 
   it("opens the window on the day of the overgang for a case that has no decision", async () => {
-    const { service, transaction } = serviceRecording();
+    const { service, create, enqueueNotice } = serviceRecording();
 
-    // The transaction stand-in returns nothing, so what follows it fails; what
-    // is asserted is only that a case of the enum gets as far as opening it.
-    await service
-      .recordReportBasis({
-        actorPersonId: "person-1",
-        transferId: transfer.id,
-        basis: "ALREADY_MEMBER",
-      })
-      .catch(() => undefined);
+    const recorded = await service.recordReportBasis({
+      actorPersonId: "person-1",
+      transferId: transfer.id,
+      basis: "ALREADY_MEMBER",
+    });
 
-    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(recorded.reportBasis).toBe("ALREADY_MEMBER");
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create.mock.calls[0]?.[0].data.triggeredOn).toEqual(
+      new Date("2026-03-02T00:00:00.000Z"),
+    );
+    expect(enqueueNotice).toHaveBeenCalledWith("obligation-1");
   });
 });
