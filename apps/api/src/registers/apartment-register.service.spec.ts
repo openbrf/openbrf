@@ -203,7 +203,7 @@ describe("ApartmentRegisterService.recordReportBasis", () => {
     },
   );
 
-  it("opens the window on the day of the overgang for a case that has no decision", async () => {
+  it("opens the window on the day of the transfer for a case that has no decision", async () => {
     const { service, create, enqueueNotice } = serviceRecording();
 
     const recorded = await service.recordReportBasis({
