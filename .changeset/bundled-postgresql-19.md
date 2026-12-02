@@ -14,7 +14,9 @@ PostgreSQL major versions", which take the place of the first three steps of
 the upgrade in `docs/deployment.md`. They stop the application, back up the
 database and the data volume and run a sanity check on both halves (the dump
 is read in full, so one cut short stops the procedure before the upgrade; the
-test restore the guide requires is the proof), check the key's copies, and
+archive is only checked to be readable by `tar`, which does not notice one cut
+at a file boundary; the test restore the guide requires is the proof), check
+the key's copies, and
 move the data with `pg_upgrade` into a new directory on the same volume. The
 PostgreSQL 18 database stays where it is, unchanged, and is the rollback: the
 same section says how to start the previous release on it again. Do not
