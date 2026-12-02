@@ -437,13 +437,15 @@ docker compose -f docker-compose.prod.yml --env-file .env.production \
   -c 'tar -cf - -C /data --exclude=./keys --exclude=./credentials .' \
   > "${OUT}/data.tar"
 
-# A sanity check of both halves, not a proof. pg_restore --list reads only the
-# dump's table of contents, so a dump cut off inside its table data still
-# passes. tar -tf fails on a file cut inside a member, but an archive cut at a
-# member boundary lists without the members after it. Only the test restore
-# shows that either half is complete.
+# A sanity check of both halves, not a proof, and a failure stops the script
+# before the upgrade. pg_restore --list would read only the dump's table of
+# contents and pass a dump cut off within its table data; --file=- reads every
+# data block and discards the converted output, so such a dump fails. It shows
+# that the dump is complete, not that it restores. tar -tf fails on a file cut
+# inside a member, but an archive cut at a member boundary lists without the
+# members after it. Only the test restore shows that either half is complete.
 docker compose -f docker-compose.prod.yml --env-file .env.production \
-  exec -T db pg_restore --list < "${OUT}/openbrf.dump" > /dev/null
+  exec -T db pg_restore --file=- < "${OUT}/openbrf.dump" > /dev/null
 tar -tf "${OUT}/data.tar" > /dev/null
 
 # Every table's row count, to compare once the data has been moved. The query
