@@ -102,8 +102,13 @@ updates:
   # bundles, and the Dockerfile stops the build when the two differ. It follows
   # the base image, so the pin is bumped by hand with the image's Node, not by
   # a pull request that fails the end-to-end build (#815).
+  #
+  # /apps/api is named beside the root for that reason. Dependabot reads a
+  # workspace member as a directory of its own and opened "bump tar ... in
+  # /apps/api" (#823) after the `ignore` below was already in place for the root
+  # alone. Naming the member puts it under the same `ignore` and group.
   - package-ecosystem: npm
-    directory: /
+    directories: ["/", "/apps/api"]
     schedule:
       interval: weekly
     open-pull-requests-limit: 5

@@ -412,10 +412,12 @@ Not needed when the key is supplied through `OPENBRF_ENCRYPTION_KEY`; keep the
 backup of [Taking a backup](#taking-a-backup), with three differences. The
 application is not started again at the end: nothing may write between the
 backup and the move, or the backup is no longer the rollback. Both halves get a
-sanity check once written, which is not a proof: the test restore of
-[Storing a backup](#storing-a-backup) is. And every table's row count is
-written beside them, to compare with the new server's. Run it with the running release's files still in
-place:
+sanity check once written, which is not a proof: the dump is read in full,
+and the archive is only checked to be readable by `tar`. A test restore of
+[Storing a backup](#storing-a-backup) shows that what was written can be read
+back, and this guide does not compare the archive with the stopped volume. And
+every table's row count is written beside them, to compare with the new
+server's. Run it with the running release's files still in place:
 
 ```sh
 #!/bin/sh
@@ -443,7 +445,8 @@ docker compose -f docker-compose.prod.yml --env-file .env.production \
 # data block and discards the converted output, so such a dump fails. It shows
 # that the dump is complete, not that it restores. tar -tf fails on a file cut
 # inside a member, but an archive cut at a member boundary lists without the
-# members after it. Only the test restore shows that either half is complete.
+# members after it, so it shows only that the archive is readable, not that it
+# holds every file. A test restore shows that the dump restores.
 docker compose -f docker-compose.prod.yml --env-file .env.production \
   exec -T db pg_restore --file=- < "${OUT}/openbrf.dump" > /dev/null
 tar -tf "${OUT}/data.tar" > /dev/null

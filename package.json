@@ -26,9 +26,9 @@
     "lint:guards": "node scripts/check-statutory-guards.mjs && node scripts/check-plugin-injections.mjs && node scripts/check-image-pins.mjs && node scripts/check-adr-numbers.mjs && node --test scripts/release-notes.test.mjs scripts/check-statutory-guards.test.mjs scripts/check-plugin-injections.test.mjs scripts/check-image-pins.test.mjs scripts/check-adr-numbers.test.mjs scripts/code-map.test.mjs scripts/ci-images.test.mjs scripts/prune-ci-mirror.test.mjs scripts/dockerfile-guards.test.mjs scripts/pull-base-image.test.mjs scripts/pull-semgrep-image.test.mjs scripts/docker-credentials.test.mjs scripts/docker-scram.test.mjs scripts/pr-title-workflow.test.mjs"
   },
   "devDependencies": {
-    "@changesets/cli": "^3.0.3",
-    "@commitlint/cli": "^21.2.4",
-    "@commitlint/config-conventional": "^21.2.4",
+    "@changesets/cli": "^3.1.0",
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
     "ajv": "^8.20.0",
     "eslint-plugin-i18next": "^6.1.5",
     "prettier": "^3.10.1",
