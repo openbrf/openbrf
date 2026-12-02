@@ -1,11 +1,20 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { npmInstall, NpmInstallError } from "./npm-install";
+import { repackArchive } from "./repack-archive";
 
 const run = promisify(execFile);
 
@@ -86,6 +95,32 @@ describe("npmInstall against a real npm", () => {
     const installed = await readdir(join(staging, "node_modules"));
     expect(installed).toContain("openbrf-offline-peers");
     expect(installed).not.toContain("@nestjs");
+  });
+
+  // The installer gives npm the archive repackArchive writes, not the one the
+  // catalog named: npm has to install that one the same way.
+  it("installs the archive repackArchive writes", async () => {
+    const staging = await stageArchive({ name: "openbrf-offline-repacked" });
+    const archives = join(staging, "archives");
+    const [name = ""] = await readdir(archives);
+    const verified = join(directory, name);
+    await rename(join(archives, name), verified);
+
+    await repackArchive(
+      verified,
+      join(archives, name),
+      join(directory, "unpacked"),
+    );
+    await npmInstall({ cwd: staging });
+
+    const installed = join(staging, "node_modules", "openbrf-offline-repacked");
+    expect((await readdir(installed)).sort()).toEqual([
+      "index.js",
+      "package.json",
+    ]);
+    expect(await readFile(join(installed, "index.js"), "utf8")).toBe(
+      "module.exports = {};\n",
+    );
   });
 
   it("refuses a package that names a dependency rather than fetching it", async () => {
