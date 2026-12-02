@@ -135,6 +135,11 @@ function pax(records: Record<string, string>): string {
     .join("");
 }
 
+/** The digest of `bytes`, as `tree` gives one. */
+function sha256(bytes: string | Buffer): string {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
 /** Every file under `root`, by its path there, with a digest of its bytes. */
 async function tree(root: string): Promise<Record<string, string>> {
   const files: Record<string, string> = {};
@@ -310,6 +315,64 @@ describe("repackArchive", () => {
       "File package/dist/index.js",
       "File package/package.json",
     ]);
+  });
+
+  it("packs a file whose name starts with @ as the file it is", async () => {
+    const path = await archive([
+      root,
+      { path: "package/@asset.txt", body: "an asset\n" },
+      { path: "package/@dir/inner.txt", body: "inner\n" },
+    ]);
+
+    await repackArchive(path, target, scratch);
+
+    expect((await npmLists(target)).sort()).toEqual([
+      "Directory package/@dir/",
+      "File package/@asset.txt",
+      "File package/@dir/inner.txt",
+      "File package/package.json",
+    ]);
+    expect(await tree(await unpacks(target))).toEqual({
+      "@asset.txt": sha256("an asset\n"),
+      "@dir/inner.txt": sha256("inner\n"),
+      "package.json": sha256(manifest),
+    });
+  });
+
+  it("does not read a file named @x as an archive to copy entries from", async () => {
+    // What a name starting with @ would pull in if it were read as an
+    // archive: a link, and a name only some tar readers read one way.
+    const nested = gzipSync(
+      Buffer.concat([
+        entryBytes({
+          path: "package/link",
+          type: "2",
+          linkname: "../../outside",
+        }),
+        entryBytes({ path: "package/a\nb.txt", body: "ambiguous" }),
+        Buffer.alloc(1024),
+      ]),
+    );
+    const path = await archive([
+      root,
+      // Ordinary text under @payload.tgz, and a tar under payload.tgz, the
+      // name an @-reading of the first would point at.
+      { path: "package/@payload.tgz", body: "not an archive\n" },
+      { path: "package/payload.tgz", body: nested },
+    ]);
+
+    await repackArchive(path, target, scratch);
+
+    expect((await npmLists(target)).sort()).toEqual([
+      "File package/@payload.tgz",
+      "File package/package.json",
+      "File package/payload.tgz",
+    ]);
+    expect(await tree(await unpacks(target))).toEqual({
+      "@payload.tgz": sha256("not an archive\n"),
+      "package.json": sha256(manifest),
+      "payload.tgz": sha256(nested),
+    });
   });
 
   it("writes the same archive for the same files", async () => {

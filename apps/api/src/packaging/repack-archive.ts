@@ -107,7 +107,9 @@ export async function repackArchive(
         mtime: PACKED_MTIME,
         strict: true,
       },
-      (await readdir(tree)).sort(),
+      // node-tar reads a name that starts with `@` as an archive to copy
+      // entries from, so every name goes in as a path: `./` makes it one.
+      (await readdir(tree)).sort().map((name) => `./${name}`),
     );
     return manifest;
   } finally {
