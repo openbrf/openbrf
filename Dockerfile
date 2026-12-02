@@ -60,7 +60,7 @@
 # (scripts/ci-images.mjs, e2e/src/stack.ts), because both registries meter
 # anonymous pulls per address and CI runners share theirs. The image built is
 # the same either way.
-FROM public.ecr.aws/docker/library/node:26.13.1-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS base
+FROM public.ecr.aws/docker/library/node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS base
 ENV PNPM_HOME=/usr/local/pnpm \
     PATH=/usr/local/pnpm:/opt/pnpm/node_modules/.bin:$PATH
 RUN apt-get update \

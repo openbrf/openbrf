@@ -94,23 +94,23 @@ minimumReleaseAgeExclude:
   - "@voidzero-dev/vite-plus-win32-arm64-msvc@1.2.0"
   - "@voidzero-dev/vite-plus-win32-x64-msvc@1.2.0"
   - vite-plus@1.2.0
-  - "@pnpm/exe.android-arm64@12.22.0 || 12.23.0"
-  - "@pnpm/exe.android-x64@12.22.0 || 12.23.0"
-  - "@pnpm/exe.darwin-arm64@12.22.0 || 12.23.0"
-  - "@pnpm/exe.darwin-x64@12.22.0 || 12.23.0"
-  - "@pnpm/exe.freebsd-x64@12.22.0 || 12.23.0"
-  - "@pnpm/exe.linux-arm64-musl@12.22.0 || 12.23.0"
-  - "@pnpm/exe.linux-arm64@12.22.0 || 12.23.0"
-  - "@pnpm/exe.linux-ppc64@12.22.0 || 12.23.0"
-  - "@pnpm/exe.linux-riscv64@12.22.0 || 12.23.0"
-  - "@pnpm/exe.linux-s390x@12.22.0 || 12.23.0"
-  - "@pnpm/exe.linux-x64-musl@12.22.0 || 12.23.0"
-  - "@pnpm/exe.linux-x64@12.22.0 || 12.23.0"
-  - "@pnpm/exe.netbsd-x64@12.22.0 || 12.23.0"
-  - "@pnpm/exe.win32-arm64@12.22.0 || 12.23.0"
-  - "@pnpm/exe.win32-x64@12.22.0 || 12.23.0"
-  - pnpm@12.22.0 || 12.23.0
-  - "@pnpm/exe.linux-loong64@12.23.0"
+  - "@pnpm/exe.android-arm64@12.22.0 || 12.23.0 || 12.26.0"
+  - "@pnpm/exe.android-x64@12.22.0 || 12.23.0 || 12.26.0"
+  - "@pnpm/exe.darwin-arm64@12.22.0 || 12.23.0 || 12.26.0"
+  - "@pnpm/exe.darwin-x64@12.22.0 || 12.23.0 || 12.26.0"
+  - "@pnpm/exe.freebsd-x64@12.22.0 || 12.23.0 || 12.26.0"
+  - "@pnpm/exe.linux-arm64-musl@12.22.0 || 12.23.0 || 12.26.0"
+  - "@pnpm/exe.linux-arm64@12.22.0 || 12.23.0 || 12.26.0"
+  - "@pnpm/exe.linux-ppc64@12.22.0 || 12.23.0 || 12.26.0"
+  - "@pnpm/exe.linux-riscv64@12.22.0 || 12.23.0 || 12.26.0"
+  - "@pnpm/exe.linux-s390x@12.22.0 || 12.23.0 || 12.26.0"
+  - "@pnpm/exe.linux-x64-musl@12.22.0 || 12.23.0 || 12.26.0"
+  - "@pnpm/exe.linux-x64@12.22.0 || 12.23.0 || 12.26.0"
+  - "@pnpm/exe.netbsd-x64@12.22.0 || 12.23.0 || 12.26.0"
+  - "@pnpm/exe.win32-arm64@12.22.0 || 12.23.0 || 12.26.0"
+  - "@pnpm/exe.win32-x64@12.22.0 || 12.23.0 || 12.26.0"
+  - pnpm@12.22.0 || 12.23.0 || 12.26.0
+  - "@pnpm/exe.linux-loong64@12.23.0 || 12.26.0"
 
 # An optional peer whose declared range trails the version this repository
 # runs. It is not loaded here, so the range is a statement about upstream's
@@ -177,6 +177,14 @@ overrides:
   # which the web app, declaring no remotes at build time, never makes. Scoped
   # to that parent so the 8.x copy other packages resolve stays where it is.
   "@module-federation/dts-plugin>undici": "^7.30.1"
+  # GHSA-37g9-w4hg-h9qr: unbounded automatic pong responses let a peer exhaust
+  # the memory of a ws server. Fixed in 8.23.0. @module-federation/dts-plugin
+  # pins ws at an exact 8.21.3 (its latest release still does) and opens a
+  # WebSocket only for the dev-server type hot reload, which a production build
+  # and the image never run, but the pin is what the plugin ships and only an
+  # override moves it. Scoped to that parent and bounded to 8.x, so a major
+  # nobody has looked at cannot arrive through it.
+  "@module-federation/dts-plugin>ws": "^8.23.0"
   # Every copy of Vite is the one Vite+ ships (see `catalog` below), so the
   # plugins the web app builds with run inside the Vite that `vp` runs.
   vite@*: "catalog:"
