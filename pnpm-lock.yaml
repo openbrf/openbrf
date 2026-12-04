@@ -314,8 +314,8 @@ importers:
         specifier: ^27.2.10
         version: 27.2.10(typescript@7.0.2)
       nodemailer:
-        specifier: ^10.6.1
-        version: 10.6.1
+        specifier: ^10.6.2
+        version: 10.6.2
       pdfjs-dist:
         specifier: 6.5.438
         version: 6.5.438
@@ -396,8 +396,8 @@ importers:
         specifier: ^6.3.1
         version: 6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@module-federation/runtime':
-        specifier: ^2.9.4
-        version: 2.9.4
+        specifier: ^2.9.5
+        version: 2.9.5
       '@openbrf/display':
         specifier: workspace:*
         version: link:../../packages/display
@@ -1254,17 +1254,29 @@ packages:
   '@module-federation/error-codes@2.9.4':
     resolution: {integrity: sha512-4JjaxBlQisDfkCTnMC4BaHphJRnlIYeobBNCgYSQY8xSnh1Y6rFFBHX7gyObDTJk66IrAB765G7xA9VYCcLB/g==}
 
+  '@module-federation/error-codes@2.9.5':
+    resolution: {integrity: sha512-DKWEsUUBfC6Ob3KuJ8iiYszFJfuLx3oYYvQlCRNWhViT5qV3FMEvZloNdSh7sb0E1tUFAtFlLhJckbv7uerZIA==}
+
   '@module-federation/managers@2.9.4':
     resolution: {integrity: sha512-lUrZ0NNloZ29xqafwNah82a/1RgW+RRgpbPGnKaXUptENpGiH9Ky3wqmAGSrQCNtv2o9N+UbzLjGVyT4T+qJpA==}
 
   '@module-federation/runtime-core@2.9.4':
     resolution: {integrity: sha512-i2uEHkJGliwRmjb5ZOzWkA9xzTPwYjPMReqO0ZnIkpp0JuHaE4nDme9vacMnU2P4qRC2xzhGD0/Tb7uGUsUMtg==}
 
+  '@module-federation/runtime-core@2.9.5':
+    resolution: {integrity: sha512-q/Wu0nfVWvs98VRhtrkqNQumMcMEQiPgN4HtvJvlqqc1pPXEbfq7QC+jLUtszJcHbx9Vct1j4pIINDJUXC0LRQ==}
+
   '@module-federation/runtime@2.9.4':
     resolution: {integrity: sha512-iU5CqFNkmNVZHprp/glbaSn46q4/6PhSlMefrrzCBPMpoTd/pul+d+JbzQVHRtLv4w44SoGS+kFe3x9JF1BGog==}
 
+  '@module-federation/runtime@2.9.5':
+    resolution: {integrity: sha512-TcxsyuwfEJ04ePEFQOliGE6N5pngF6zlGe43MgXoR8/DxLSiaMoFze+tTL4MJT5kNZ8V0WyqOPuirck+JXx8/w==}
+
   '@module-federation/sdk@2.9.4':
     resolution: {integrity: sha512-o7VGOEXtM3ITWrYtFOiaB3y/ssFv6mLs5TBx6QEgwXVzm3URgVgqh1KR1husFa94GTheP4Ei8hq4/B6xMQpT8g==}
+
+  '@module-federation/sdk@2.9.5':
+    resolution: {integrity: sha512-tCmUb3uWD6I1NUVlocspj0Skl4WfA4jEUcF2RyybQkUUjRFY9moJaMbN7Y/g0MMivrvuG2zst4qpthP7bHAGpQ==}
 
   '@module-federation/third-party-dts-extractor@2.9.4':
     resolution: {integrity: sha512-eD8jYf7tiF1gg9v503xL4+VKIgza6RmQSQXUlYiFlR25h9JMQY1u6mmLWxJ4zuxYsd0lK51DaCJk7MyRBF3/ww==}
@@ -3801,8 +3813,8 @@ packages:
   node-int64@0.4.0:
     resolution: {integrity: sha512-O5lz91xSOeoXP6DulyHfllpq+Eg00MWitZIbtPfoSEvqIHdl5gfcY6hYzDWnj0qD5tz52PI08u9qUvSVeUBeHw==}
 
-  nodemailer@10.6.1:
-    resolution: {integrity: sha512-d7kfFfS/tR4Aca+SBvRaQ+MXKNv7d2JiRe5TxaRcFT/kYMh4GGPnW9aKksTIEvyEbA7d/7HYWE4YPDEHxzJj/g==}
+  nodemailer@10.6.2:
+    resolution: {integrity: sha512-YZFYjE+wUnu1/lCmB/maoHrU2S1WEsHX+1+91CBX4YCEuvr+Gh/ZJ0GWlaaUJ0iMfzKwYEBXfOK4YO5QLEbRMw==}
     engines: {node: '>=20.0.0'}
 
   non-error@0.1.0:
@@ -5474,6 +5486,8 @@ snapshots:
 
   '@module-federation/error-codes@2.9.4': {}
 
+  '@module-federation/error-codes@2.9.5': {}
+
   '@module-federation/managers@2.9.4':
     dependencies:
       '@module-federation/sdk': 2.9.4
@@ -5483,13 +5497,26 @@ snapshots:
       '@module-federation/error-codes': 2.9.4
       '@module-federation/sdk': 2.9.4
 
+  '@module-federation/runtime-core@2.9.5':
+    dependencies:
+      '@module-federation/error-codes': 2.9.5
+      '@module-federation/sdk': 2.9.5
+
   '@module-federation/runtime@2.9.4':
     dependencies:
       '@module-federation/error-codes': 2.9.4
       '@module-federation/runtime-core': 2.9.4
       '@module-federation/sdk': 2.9.4
 
+  '@module-federation/runtime@2.9.5':
+    dependencies:
+      '@module-federation/error-codes': 2.9.5
+      '@module-federation/runtime-core': 2.9.5
+      '@module-federation/sdk': 2.9.5
+
   '@module-federation/sdk@2.9.4': {}
+
+  '@module-federation/sdk@2.9.5': {}
 
   '@module-federation/third-party-dts-extractor@2.9.4': {}
 
@@ -7657,7 +7684,7 @@ snapshots:
 
   node-int64@0.4.0: {}
 
-  nodemailer@10.6.1: {}
+  nodemailer@10.6.2: {}
 
   non-error@0.1.0: {}
 

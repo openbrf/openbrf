@@ -43,7 +43,7 @@
     "fastify": "^5.12.8",
     "fflate": "^0.8.3",
     "i18next": "^27.2.10",
-    "nodemailer": "^10.6.1",
+    "nodemailer": "^10.6.2",
     "pdfjs-dist": "6.5.438",
     "pg": "^8.23.1",
     "pg-boss": "12.40.0",
