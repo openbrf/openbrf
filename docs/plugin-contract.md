@@ -3774,6 +3774,13 @@ fails the manifest schema and is not loaded. The installer also checks that
 each installed package has the name and version the board consented to, and
 fails the install before it replaces the running installation otherwise.
 
+npm is not given the downloaded archive. The installer unpacks it as npm would,
+keeping regular files only and dropping links, and refuses an archive that tar
+reads with a warning or that holds a file name with a control character or a
+backslash. It reads the package.json from those files, and packs the same
+files into a new archive under `package/`. That archive is the one npm
+installs, so npm unpacks exactly the files that were checked.
+
 One index lists plugins and themes alike:
 
 ```jsonc

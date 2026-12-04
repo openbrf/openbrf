@@ -26,11 +26,11 @@ import { ENV } from "../config/config.module";
 import type { Env } from "../config/env";
 import { processRole } from "../config/process-role";
 import { JobQueueService } from "../jobs/job-queue.service";
-import { readArchivePackageJson } from "../packaging/archive-package-json";
 import { CatalogClient } from "../packaging/catalog.client";
 import { type DataPaths, dataPaths } from "../packaging/data-paths";
 import { npmInstall } from "../packaging/npm-install";
 import { ensureArchive } from "../packaging/package-archive";
+import { repackArchive } from "../packaging/repack-archive";
 import {
   acquireInstallLock,
   INSTALL_LOCK_FILE,
@@ -579,22 +579,17 @@ export class PluginInstallerService
   ): Promise<void> {
     await mkdir(join(staging, "archives"), { recursive: true });
 
-    // The archives are copied into the staging directory and referenced from
-    // there, so npm's lockfile records paths that stay valid after the move.
-    const staged: Record<string, string> = {};
-    const copies = new Map<string, string>();
-    for (const [packageName, archive] of archives) {
-      const name = basename(archive);
-      const target = join(staging, "archives", name);
-      await copyFile(archive, target);
-      staged[packageName] = `file:./archives/${name}`;
-      copies.set(packageName, target);
-    }
-
-    // Before npm, which acts on what an archive's package.json declares
-    // before it can be checked. The copies are what npm is given, so they are
-    // what is checked.
-    await assertArchivedPackages(copies, consented, join(staging, "unpacked"));
+    // The archives npm is given are written into the staging directory and
+    // referenced from there, so npm's lockfile records paths that stay valid
+    // after the move. Each is checked before npm runs, which acts on what an
+    // archive's package.json declares before it can be checked; see
+    // stageArchives.
+    const staged = await stageArchives(
+      archives,
+      consented,
+      join(staging, "archives"),
+      join(staging, "unpacked"),
+    );
 
     await writeFile(
       join(staging, "package.json"),
@@ -794,25 +789,33 @@ function assertConsentedPackage(
 }
 
 /**
- * Refuses verified archives whose packages are not the ones consented to,
- * before npm is given them.
+ * Writes the archives npm is given, refusing any whose package is not the one
+ * consented to, before npm is started.
  *
- * Read from the archive itself, because npm resolves what a package.json
- * declares before it can be read from the staged tree.
+ * Read from the archive rather than the staged tree, because npm resolves what
+ * a package.json declares before it can be read from the staged tree. npm is
+ * not given the verified archive itself but the one repackArchive writes from
+ * the files it read, so what npm unpacks is what was checked here, however
+ * the verified archive was put together.
  *
- * `archives` and `consented` map each consented package name to the archive
- * npm is given and the release consented to. Each archive is unpacked under
- * `scratch`, which is removed again.
+ * `archives` and `consented` map each consented package name to its verified
+ * archive and the release consented to. Each archive npm is given is written
+ * under `directory` with the verified archive's file name, and is unpacked
+ * under `scratch`, which is removed again. Returns the dependency set that
+ * names them, keyed by package name.
  */
-export async function assertArchivedPackages(
+export async function stageArchives(
   archives: ReadonlyMap<string, string>,
   consented: ReadonlyMap<string, ConsentedRelease>,
+  directory: string,
   scratch: string,
-): Promise<void> {
+): Promise<Record<string, string>> {
+  const staged: Record<string, string> = {};
   for (const [packageName, archive] of archives) {
+    const name = basename(archive);
     let raw: unknown;
     try {
-      raw = await readArchivePackageJson(archive, scratch);
+      raw = await repackArchive(archive, join(directory, name), scratch);
     } catch (cause) {
       throw new PluginInstallError(
         `The archive for ${packageName} could not be read: ${(cause as Error).message}`,
@@ -825,7 +828,9 @@ export async function assertArchivedPackages(
       consented.get(packageName) ?? { id: "", version: "" },
       raw,
     );
+    staged[packageName] = `file:./archives/${name}`;
   }
+  return staged;
 }
 
 /**

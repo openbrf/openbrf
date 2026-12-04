@@ -23,8 +23,8 @@ import {
 } from "vite-plus/test";
 
 import type { Env } from "../config/env";
-import { readArchivePackageJson } from "../packaging/archive-package-json";
 import { npmInstall } from "../packaging/npm-install";
+import { repackArchive } from "../packaging/repack-archive";
 import {
   ARCHIVE_TIMEOUT_MS,
   assertStagedPackages,
@@ -46,11 +46,12 @@ vi.mock("../packaging/npm-install", async (importOriginal) => ({
   npmInstall: vi.fn(),
 }));
 
-// Which archive is read, the one npm is given or another, is observed too.
-vi.mock("../packaging/archive-package-json", async (importOriginal) => {
+// Which archive npm is given, the one that was checked or another, is
+// observed too.
+vi.mock("../packaging/repack-archive", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../packaging/archive-package-json")>();
-  return { readArchivePackageJson: vi.fn(actual.readArchivePackageJson) };
+    await importOriginal<typeof import("../packaging/repack-archive")>();
+  return { repackArchive: vi.fn(actual.repackArchive) };
 });
 
 const exec = promisify(execFile);
@@ -347,7 +348,7 @@ describe("the archives handed to npm", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.mocked(npmInstall).mockReset();
-    vi.mocked(readArchivePackageJson).mockClear();
+    vi.mocked(repackArchive).mockClear();
   });
 
   /** A verified-looking record for a package npm packs from `packageJson`. */
@@ -508,7 +509,7 @@ describe("the archives handed to npm", () => {
     expect(outcome).toMatchObject({ failed: [], changed: true });
   });
 
-  it("reads the copy of the archive npm is given", async () => {
+  it("gives npm the archive written from the files it checked", async () => {
     const { record, bytes } = await packed({
       name: "openbrf-plugin-occupancy",
       version: "1.0.0",
@@ -534,7 +535,7 @@ describe("the archives handed to npm", () => {
 
     expect(given).toHaveLength(1);
     expect(
-      vi.mocked(readArchivePackageJson).mock.calls.map(([archive]) => archive),
+      vi.mocked(repackArchive).mock.calls.map(([, target]) => target),
     ).toEqual(given);
   });
 });
