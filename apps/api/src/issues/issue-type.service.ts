@@ -296,9 +296,10 @@ export class IssueTypeService {
       );
     }
 
+    const reportable = await this.reportableWhere(principal);
     const [types, clocks] = await Promise.all([
       this.prisma.issueType.findMany({
-        where: { active: true, ...(await this.reportableWhere(principal)) },
+        where: { active: true, ...reportable },
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
         select: { id: true, name: true, reporters: true, ringFenced: true },
       }),

@@ -404,9 +404,7 @@ describe("sealing a plugin's module", () => {
     it("refuses a module that registers middleware", () => {
       @Module({})
       class MiddlewarePluginModule implements NestModule {
-        configure(consumer: MiddlewareConsumer): void {
-          void consumer;
-        }
+        configure(_consumer: MiddlewareConsumer): void {}
       }
 
       const result = seal({ module: MiddlewarePluginModule });

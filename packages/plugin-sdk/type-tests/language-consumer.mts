@@ -14,7 +14,7 @@ export function render(context: PluginBlockRenderContext): PluginBlockContent {
   context.signal.addEventListener("abort", stop);
   context.signal.removeEventListener("abort", stop);
   // @ts-expect-error Without the platform's types there is no `reason` to read.
-  void context.signal.reason;
+  String(context.signal.reason);
   return context.signal.aborted ? null : "rendered";
 }
 
@@ -27,7 +27,7 @@ export async function firstChunk(
   const { value } = await reader.read();
   reader.releaseLock();
   // @ts-expect-error Without the platform's types there is no `pipeTo`.
-  void file.stream.pipeTo;
+  String(file.stream.pipeTo.name);
   return value;
 }
 
@@ -37,7 +37,7 @@ export async function introduction(
   host: PluginHost,
 ): Promise<PluginInstanceFacts | null> {
   // @ts-expect-error `instance` may be absent: an older host has none.
-  void host.instance.read;
+  String(host.instance.read.name);
   if (host.instance === undefined) {
     return null;
   }
@@ -45,7 +45,7 @@ export async function introduction(
   const origin: string = facts.origin;
   // @ts-expect-error The name is null on an instance not set up yet.
   const name: string = facts.name;
-  void origin;
-  void name;
+  String(origin);
+  String(name);
   return facts;
 }

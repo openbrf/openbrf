@@ -290,8 +290,7 @@ function build(options: {
 
   const tx = {
     $executeRaw: vi.fn(
-      async (strings: TemplateStringsArray, ...values: unknown[]) => {
-        void strings;
+      async (_strings: TemplateStringsArray, ...values: unknown[]) => {
         const key = String(values[0]);
         if (key.startsWith("audience:")) {
           calls.push("lockAudience");
