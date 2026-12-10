@@ -147,7 +147,11 @@ async function signIn(email: string): Promise<string> {
 }
 
 const cookies: Record<string, string> = {};
-function as(
+/**
+ * A request made as `who`, signed in through `signIn`. Not named `as`: Semgrep
+ * reads `await as(...)` as the TypeScript keyword and gives up on the file.
+ */
+function requestAs(
   who: { personId: string },
   method: "GET" | "POST" | "PUT" | "DELETE",
   url: string,
@@ -188,7 +192,7 @@ async function filed(
 
 /** Closes an issue through the board's own route, as a handler does. */
 async function close(issueId: string, type: IssueTypeFixture) {
-  const response = await as(
+  const response = await requestAs(
     board,
     "POST",
     `/api/issue-queue/${issueId}/status`,
@@ -202,7 +206,7 @@ async function close(issueId: string, type: IssueTypeFixture) {
 }
 
 async function own(who: { personId: string }, issueId: string) {
-  const response = await as(who, "GET", "/api/issues/mine");
+  const response = await requestAs(who, "GET", "/api/issues/mine");
   expect(response.statusCode).toBe(200);
   const found = response
     .json<
@@ -638,7 +642,7 @@ describe("a reply on a closed issue", () => {
     }
 
     // The timeline says the reporter reopened it, and names nobody.
-    const timeline = await as(
+    const timeline = await requestAs(
       board,
       "GET",
       `/api/issue-queue/${issueId}/timeline`,
@@ -748,7 +752,7 @@ describe("a reply on a closed issue", () => {
     try {
       vi.setSystemTime(new Date(Date.now() + 10 * DAY_MS));
       await close(closedIssue, plain);
-      const merged = await as(
+      const merged = await requestAs(
         board,
         "POST",
         `/api/issue-queue/${duplicate}/merge`,
@@ -773,7 +777,7 @@ describe("a reply on a closed issue", () => {
     await close(issueId, plain);
     expect((await own(resident, issueId)).replyMode).toBe("REOPENS");
 
-    const replied = await as(
+    const replied = await requestAs(
       resident,
       "POST",
       `/api/issues/${issueId}/messages`,
@@ -794,7 +798,7 @@ describe("a new report following up a closed one", () => {
     const earlier = await filed(plain);
     await close(earlier, plain);
 
-    const filedAgain = await as(resident, "POST", "/api/issues", {
+    const filedAgain = await requestAs(resident, "POST", "/api/issues", {
       typeId: plain.id,
       description: `Hissen igen ${suffix}`,
       followsIssueId: earlier,
@@ -802,7 +806,7 @@ describe("a new report following up a closed one", () => {
     expect(filedAgain.statusCode).toBe(201);
     const later = filedAgain.json<{ id: string }>().id;
 
-    const laterLinks = await as(
+    const laterLinks = await requestAs(
       board,
       "GET",
       `/api/issue-queue/${later}/links`,
@@ -811,7 +815,7 @@ describe("a new report following up a closed one", () => {
       follows: { kind: "issue", id: earlier, meaning: "DONE" },
       mergedInto: null,
     });
-    const earlierLinks = await as(
+    const earlierLinks = await requestAs(
       board,
       "GET",
       `/api/issue-queue/${earlier}/links`,
@@ -824,7 +828,7 @@ describe("a new report following up a closed one", () => {
   it("refuses somebody else's issue as one that does not exist, and an open one of one's own", async () => {
     const neighbours = await filed(plain, neighbour);
     await close(neighbours, plain);
-    const others = await as(resident, "POST", "/api/issues", {
+    const others = await requestAs(resident, "POST", "/api/issues", {
       typeId: plain.id,
       description: `Följer upp ${suffix}`,
       followsIssueId: neighbours,
@@ -833,7 +837,7 @@ describe("a new report following up a closed one", () => {
     expect(others.json()).toMatchObject({ reason: "issue-not-found" });
 
     const open = await filed(plain);
-    const stillOpen = await as(resident, "POST", "/api/issues", {
+    const stillOpen = await requestAs(resident, "POST", "/api/issues", {
       typeId: plain.id,
       description: `Följer upp ${suffix}`,
       followsIssueId: open,
@@ -861,7 +865,7 @@ describe("a follow-up racing a handler's reopening", () => {
     );
     try {
       const outcome = outcomeOf(() =>
-        as(resident, "POST", "/api/issues", {
+        requestAs(resident, "POST", "/api/issues", {
           typeId: plain.id,
           description: `Hissen igen ${suffix}`,
           followsIssueId: earlier,
@@ -933,14 +937,14 @@ describe("two follow-ups whose earlier and new types are swapped", () => {
     });
     try {
       const underB = outcomeOf(() =>
-        as(resident, "POST", "/api/issues", {
+        requestAs(resident, "POST", "/api/issues", {
           typeId: b.id,
           description: `Följer upp under B ${suffix}`,
           followsIssueId: ofA,
         }),
       );
       const underA = outcomeOf(() =>
-        as(neighbour, "POST", "/api/issues", {
+        requestAs(neighbour, "POST", "/api/issues", {
           typeId: a.id,
           description: `Följer upp under A ${suffix}`,
           followsIssueId: ofB,
@@ -988,7 +992,7 @@ describe("merging duplicates", () => {
       select: { updatedAt: true },
     });
 
-    const merged = await as(
+    const merged = await requestAs(
       board,
       "POST",
       `/api/issue-queue/${duplicate}/merge`,
@@ -1023,11 +1027,16 @@ describe("merging duplicates", () => {
       replyMode: "NEW_REPORT",
       mergedIntoMeaning: "NEW",
     });
-    const moved = await as(board, "POST", `/api/issue-queue/${kept}/status`, {
-      statusId: plain.statusIds.IN_PROGRESS,
-    });
+    const moved = await requestAs(
+      board,
+      "POST",
+      `/api/issue-queue/${kept}/status`,
+      {
+        statusId: plain.statusIds.IN_PROGRESS,
+      },
+    );
     expect(moved.statusCode).toBe(201);
-    const followed = await as(resident, "GET", "/api/issues/mine");
+    const followed = await requestAs(resident, "GET", "/api/issues/mine");
     expect(
       followed
         .json<{ id: string; mergedIntoMeaning: string | null }[]>()
@@ -1037,7 +1046,7 @@ describe("merging duplicates", () => {
     expect(followed.body.includes(neighbour.lastName)).toBe(false);
 
     // A reply on a duplicate does not reopen it, whenever it closed.
-    const replied = await as(
+    const replied = await requestAs(
       resident,
       "POST",
       `/api/issues/${duplicate}/messages`,
@@ -1048,11 +1057,19 @@ describe("merging duplicates", () => {
     expect(replied.statusCode).toBe(409);
     expect(replied.json()).toMatchObject({ reason: "issue-closed" });
 
-    const links = await as(board, "GET", `/api/issue-queue/${kept}/links`);
+    const links = await requestAs(
+      board,
+      "GET",
+      `/api/issue-queue/${kept}/links`,
+    );
     expect(links.json()).toMatchObject({
       duplicates: [{ kind: "issue", id: duplicate, meaning: "DONE" }],
     });
-    const back = await as(board, "GET", `/api/issue-queue/${duplicate}/links`);
+    const back = await requestAs(
+      board,
+      "GET",
+      `/api/issue-queue/${duplicate}/links`,
+    );
     expect(back.json()).toMatchObject({
       mergedInto: { kind: "issue", id: kept, meaning: "IN_PROGRESS" },
     });
@@ -1072,7 +1089,7 @@ describe("merging duplicates", () => {
       },
     });
 
-    const merged = await as(
+    const merged = await requestAs(
       board,
       "POST",
       `/api/issue-queue/${duplicate}/merge`,
@@ -1117,13 +1134,18 @@ describe("merging duplicates", () => {
     const first = await filed(plain, resident);
     const second = await filed(plain, shielded);
     for (const id of [first, second]) {
-      const merged = await as(board, "POST", `/api/issue-queue/${id}/merge`, {
-        intoIssueId: kept,
-      });
+      const merged = await requestAs(
+        board,
+        "POST",
+        `/api/issue-queue/${id}/merge`,
+        {
+          intoIssueId: kept,
+        },
+      );
       expect(merged.statusCode).toBe(201);
     }
 
-    const sent = await as(
+    const sent = await requestAs(
       board,
       "POST",
       `/api/issue-queue/${kept}/duplicate-messages`,
@@ -1142,7 +1164,7 @@ describe("merging duplicates", () => {
       [resident, first],
       [shielded, second],
     ] as const) {
-      const thread = await as(who, "GET", `/api/issues/${id}/messages`);
+      const thread = await requestAs(who, "GET", `/api/issues/${id}/messages`);
       expect(thread.statusCode).toBe(200);
       expect(thread.json()).toEqual([
         expect.objectContaining({
@@ -1157,12 +1179,16 @@ describe("merging duplicates", () => {
     expect(await prisma.issueMessage.count({ where: { issueId: kept } })).toBe(
       0,
     );
-    const foreign = await as(resident, "GET", `/api/issues/${second}/messages`);
+    const foreign = await requestAs(
+      resident,
+      "GET",
+      `/api/issues/${second}/messages`,
+    );
     expect(foreign.statusCode).toBe(404);
 
     // The protected reporter stays masked on their duplicate's row, and is
     // named nowhere in the queue.
-    const page = await as(board, "GET", "/api/issue-queue");
+    const page = await requestAs(board, "GET", "/api/issue-queue");
     const listed =
       page.json<
         { id: string; reporter: { kind: string }; apartment: unknown }[]
@@ -1180,13 +1206,18 @@ describe("merging duplicates", () => {
     const unreached = await filed(plain, accountless);
     const nobody = await filed(plain, null);
     for (const id of [reached, unreached, nobody]) {
-      const merged = await as(board, "POST", `/api/issue-queue/${id}/merge`, {
-        intoIssueId: kept,
-      });
+      const merged = await requestAs(
+        board,
+        "POST",
+        `/api/issue-queue/${id}/merge`,
+        {
+          intoIssueId: kept,
+        },
+      );
       expect(merged.statusCode).toBe(201);
     }
 
-    const sent = await as(
+    const sent = await requestAs(
       board,
       "POST",
       `/api/issue-queue/${kept}/duplicate-messages`,
@@ -1209,11 +1240,11 @@ describe("merging duplicates", () => {
     const internal = await filed(plain, null);
     const unreached = await filed(plain, accountless);
     for (const id of [internal, unreached]) {
-      await as(board, "POST", `/api/issue-queue/${id}/merge`, {
+      await requestAs(board, "POST", `/api/issue-queue/${id}/merge`, {
         intoIssueId: kept,
       });
     }
-    const refused = await as(
+    const refused = await requestAs(
       board,
       "POST",
       `/api/issue-queue/${kept}/duplicate-messages`,
@@ -1228,32 +1259,52 @@ describe("merging duplicates", () => {
     const duplicate = await filed(plain);
     const other = await filed(plain);
 
-    const itself = await as(board, "POST", `/api/issue-queue/${kept}/merge`, {
-      intoIssueId: kept,
-    });
+    const itself = await requestAs(
+      board,
+      "POST",
+      `/api/issue-queue/${kept}/merge`,
+      {
+        intoIssueId: kept,
+      },
+    );
     expect(itself.statusCode).toBe(422);
     expect(itself.json()).toMatchObject({ reason: "merge-into-itself" });
 
-    await as(board, "POST", `/api/issue-queue/${duplicate}/merge`, {
+    await requestAs(board, "POST", `/api/issue-queue/${duplicate}/merge`, {
       intoIssueId: kept,
     });
-    const chain = await as(board, "POST", `/api/issue-queue/${other}/merge`, {
-      intoIssueId: duplicate,
-    });
+    const chain = await requestAs(
+      board,
+      "POST",
+      `/api/issue-queue/${other}/merge`,
+      {
+        intoIssueId: duplicate,
+      },
+    );
     expect(chain.statusCode).toBe(409);
     expect(chain.json()).toMatchObject({ reason: "merge-into-duplicate" });
 
-    const keptAway = await as(board, "POST", `/api/issue-queue/${kept}/merge`, {
-      intoIssueId: other,
-    });
+    const keptAway = await requestAs(
+      board,
+      "POST",
+      `/api/issue-queue/${kept}/merge`,
+      {
+        intoIssueId: other,
+      },
+    );
     expect(keptAway.statusCode).toBe(409);
     expect(keptAway.json()).toMatchObject({ reason: "merge-has-duplicates" });
 
     // Nobody chooses the outcome itself.
-    const chosen = await as(board, "POST", `/api/issue-queue/${other}/status`, {
-      statusId: plain.statusIds.DONE,
-      outcome: "DUPLICATE",
-    });
+    const chosen = await requestAs(
+      board,
+      "POST",
+      `/api/issue-queue/${other}/status`,
+      {
+        statusId: plain.statusIds.DONE,
+        outcome: "DUPLICATE",
+      },
+    );
     expect(chosen.statusCode).toBe(400);
   });
 
@@ -1262,7 +1313,7 @@ describe("merging duplicates", () => {
     const elsewhere = await filed(plain);
     const duplicate = await filed(plain, resident);
     const merge = (into: string) =>
-      as(board, "POST", `/api/issue-queue/${duplicate}/merge`, {
+      requestAs(board, "POST", `/api/issue-queue/${duplicate}/merge`, {
         intoIssueId: into,
       });
 
@@ -1282,13 +1333,18 @@ describe("merging duplicates", () => {
   it("refuses to merge into an issue that is done, and leaves both as they were", async () => {
     const closed = await filed(plain, neighbour);
     const duplicate = await filed(plain, resident);
-    const done = await as(board, "POST", `/api/issue-queue/${closed}/status`, {
-      statusId: plain.statusIds.DONE,
-      outcome: "FIXED",
-    });
+    const done = await requestAs(
+      board,
+      "POST",
+      `/api/issue-queue/${closed}/status`,
+      {
+        statusId: plain.statusIds.DONE,
+        outcome: "FIXED",
+      },
+    );
     expect(done.statusCode).toBe(201);
 
-    const refused = await as(
+    const refused = await requestAs(
       board,
       "POST",
       `/api/issue-queue/${duplicate}/merge`,
@@ -1304,14 +1360,14 @@ describe("merging duplicates", () => {
     ).toEqual({ mergedIntoIssueId: null, outcome: null, closedAt: null });
 
     // Reopened, it is a target again.
-    const reopened = await as(
+    const reopened = await requestAs(
       board,
       "POST",
       `/api/issue-queue/${closed}/status`,
       { statusId: plain.statusIds.IN_PROGRESS },
     );
     expect(reopened.statusCode).toBe(201);
-    const merged = await as(
+    const merged = await requestAs(
       board,
       "POST",
       `/api/issue-queue/${duplicate}/merge`,
@@ -1323,7 +1379,7 @@ describe("merging duplicates", () => {
   it("merges an issue that is done already, which keeps its day of closing and takes the outcome Dublett", async () => {
     const kept = await filed(plain, neighbour);
     const duplicate = await filed(plain, resident);
-    const done = await as(
+    const done = await requestAs(
       board,
       "POST",
       `/api/issue-queue/${duplicate}/status`,
@@ -1337,7 +1393,7 @@ describe("merging duplicates", () => {
       })
     ).closedAt;
 
-    const merged = await as(
+    const merged = await requestAs(
       board,
       "POST",
       `/api/issue-queue/${duplicate}/merge`,
@@ -1356,7 +1412,7 @@ describe("merging duplicates", () => {
     const kept = await filed(boardOnly, neighbour);
     const duplicate = await filed(plain);
 
-    const byManager = await as(
+    const byManager = await requestAs(
       manager,
       "POST",
       `/api/issue-queue/${duplicate}/merge`,
@@ -1367,14 +1423,14 @@ describe("merging duplicates", () => {
 
     // The board merges it; the property manager learns there is a link and
     // nothing about the other end of it.
-    const byBoard = await as(
+    const byBoard = await requestAs(
       board,
       "POST",
       `/api/issue-queue/${duplicate}/merge`,
       { intoIssueId: kept },
     );
     expect(byBoard.statusCode).toBe(201);
-    const links = await as(
+    const links = await requestAs(
       manager,
       "GET",
       `/api/issue-queue/${duplicate}/links`,
@@ -1392,12 +1448,21 @@ describe("merging duplicates", () => {
   it("counts a duplicate hidden from a handler, so the merge is not offered where it would be refused", async () => {
     const kept = await filed(plain, neighbour);
     const hidden = await filed(boardOnly, resident);
-    const merged = await as(board, "POST", `/api/issue-queue/${hidden}/merge`, {
-      intoIssueId: kept,
-    });
+    const merged = await requestAs(
+      board,
+      "POST",
+      `/api/issue-queue/${hidden}/merge`,
+      {
+        intoIssueId: kept,
+      },
+    );
     expect(merged.statusCode).toBe(201);
 
-    const links = await as(manager, "GET", `/api/issue-queue/${kept}/links`);
+    const links = await requestAs(
+      manager,
+      "GET",
+      `/api/issue-queue/${kept}/links`,
+    );
     expect(links.statusCode).toBe(200);
     expect(links.json()).toMatchObject({ duplicates: [], duplicateCount: 1 });
   });
@@ -1422,9 +1487,14 @@ describe("merging duplicates", () => {
       ),
     });
 
-    const merged = await as(board, "POST", `/api/issue-queue/${extra}/merge`, {
-      intoIssueId: kept,
-    });
+    const merged = await requestAs(
+      board,
+      "POST",
+      `/api/issue-queue/${extra}/merge`,
+      {
+        intoIssueId: kept,
+      },
+    );
     expect(merged.statusCode).toBe(201);
     expect(
       await prisma.issue.findUniqueOrThrow({
@@ -1454,9 +1524,14 @@ describe("merging duplicates", () => {
       ),
     });
 
-    const refused = await as(board, "POST", `/api/issue-queue/${extra}/merge`, {
-      intoIssueId: kept,
-    });
+    const refused = await requestAs(
+      board,
+      "POST",
+      `/api/issue-queue/${extra}/merge`,
+      {
+        intoIssueId: kept,
+      },
+    );
     expect(refused.statusCode).toBe(409);
     expect(refused.json()).toMatchObject({ reason: "merge-limit" });
     expect(
@@ -1483,7 +1558,11 @@ describe("merging duplicates", () => {
       })),
     });
 
-    const links = await as(board, "GET", `/api/issue-queue/${earlier}/links`);
+    const links = await requestAs(
+      board,
+      "GET",
+      `/api/issue-queue/${earlier}/links`,
+    );
     expect(links.statusCode).toBe(200);
     const body = links.json<{ followUps: unknown[]; followUpCount: number }>();
     expect(body.followUps).toHaveLength(ISSUE_LINK_LIMITS.followUpsListed);
@@ -1493,11 +1572,11 @@ describe("merging duplicates", () => {
   it("leaves the issue merged into when the duplicate is reopened", async () => {
     const kept = await filed(plain, neighbour);
     const duplicate = await filed(plain);
-    await as(board, "POST", `/api/issue-queue/${duplicate}/merge`, {
+    await requestAs(board, "POST", `/api/issue-queue/${duplicate}/merge`, {
       intoIssueId: kept,
     });
 
-    const reopened = await as(
+    const reopened = await requestAs(
       board,
       "POST",
       `/api/issue-queue/${duplicate}/status`,
@@ -1523,7 +1602,7 @@ describe("a known fault", () => {
   }
 
   async function shown(who: { personId: string }) {
-    const response = await as(who, "GET", "/api/issues/known-faults");
+    const response = await requestAs(who, "GET", "/api/issues/known-faults");
     expect(response.statusCode).toBe(200);
     return response.json<
       { body: string; typeName: string; signature: string }[]
@@ -1533,7 +1612,7 @@ describe("a known fault", () => {
   it("is shown to signed-in residents, signed with a role and carrying nothing of the report", async () => {
     const NOTICE = notice();
     const issueId = await filed(plain);
-    const published = await as(
+    const published = await requestAs(
       manager,
       "PUT",
       `/api/issue-queue/${issueId}/known-fault`,
@@ -1553,7 +1632,11 @@ describe("a known fault", () => {
         publishedAt: expect.any(String),
       });
     }
-    const response = await as(neighbour, "GET", "/api/issues/known-faults");
+    const response = await requestAs(
+      neighbour,
+      "GET",
+      "/api/issues/known-faults",
+    );
     expect(response.body.includes(`Beskrivning`)).toBe(false);
     expect(response.body.includes(`Plats`)).toBe(false);
     expect(response.body.includes(manager.lastName)).toBe(false);
@@ -1561,7 +1644,11 @@ describe("a known fault", () => {
 
     // A signed-in person who does not live here reports nothing here, and
     // is told of none.
-    const outside = await as(outsider, "GET", "/api/issues/known-faults");
+    const outside = await requestAs(
+      outsider,
+      "GET",
+      "/api/issues/known-faults",
+    );
     expect(outside.statusCode).toBe(403);
   });
 
@@ -1597,7 +1684,7 @@ describe("a known fault", () => {
       }),
     ).toEqual({ mergedIntoIssueId: null, closedAt: null });
 
-    const published = await as(
+    const published = await requestAs(
       board,
       "PUT",
       `/api/issue-queue/${noted}/known-fault`,
@@ -1620,7 +1707,7 @@ describe("a known fault", () => {
     const merged = await filed(plain, neighbour);
     expect(
       (
-        await as(board, "POST", `/api/issue-queue/${merged}/merge`, {
+        await requestAs(board, "POST", `/api/issue-queue/${merged}/merge`, {
           intoIssueId: kept,
         })
       ).statusCode,
@@ -1637,7 +1724,7 @@ describe("a known fault", () => {
     const kept = await filed(plain, neighbour);
     const duplicate = await filed(plain);
     const noted = await filed(plain);
-    const published = await as(
+    const published = await requestAs(
       board,
       "PUT",
       `/api/issue-queue/${noted}/known-fault`,
@@ -1835,7 +1922,7 @@ describe("a known fault", () => {
     const duplicate = await filed(plain, resident);
     expect(
       (
-        await as(board, "POST", `/api/issue-queue/${duplicate}/merge`, {
+        await requestAs(board, "POST", `/api/issue-queue/${duplicate}/merge`, {
           intoIssueId: issueId,
         })
       ).statusCode,
@@ -2115,7 +2202,7 @@ describe("a known fault", () => {
       for (const id of [open, boardsOwn]) {
         expect(
           (
-            await as(board, "POST", `/api/issue-queue/${id}/merge`, {
+            await requestAs(board, "POST", `/api/issue-queue/${id}/merge`, {
               intoIssueId: kept,
             })
           ).statusCode,
@@ -2152,7 +2239,7 @@ describe("a known fault", () => {
     for (const id of [open, boardsOwn]) {
       expect(
         (
-          await as(board, "POST", `/api/issue-queue/${id}/merge`, {
+          await requestAs(board, "POST", `/api/issue-queue/${id}/merge`, {
             intoIssueId: kept,
           })
         ).statusCode,
@@ -2187,7 +2274,7 @@ describe("a known fault", () => {
     const late = await filed(plain, shielded);
     expect(
       (
-        await as(board, "POST", `/api/issue-queue/${first}/merge`, {
+        await requestAs(board, "POST", `/api/issue-queue/${first}/merge`, {
           intoIssueId: kept,
         })
       ).statusCode,
@@ -2237,7 +2324,7 @@ describe("a known fault", () => {
   it("withholds the name of a type only handlers report from the house", async () => {
     const NOTICE = notice();
     const issueId = await filed(internal, null);
-    const published = await as(
+    const published = await requestAs(
       board,
       "PUT",
       `/api/issue-queue/${issueId}/known-fault`,
@@ -2245,7 +2332,7 @@ describe("a known fault", () => {
     );
     expect(published.statusCode).toBe(200);
 
-    const faults = await as(resident, "GET", "/api/issues/known-faults");
+    const faults = await requestAs(resident, "GET", "/api/issues/known-faults");
     expect(
       faults
         .json<{ body: string; typeName: string | null }[]>()
@@ -2257,7 +2344,7 @@ describe("a known fault", () => {
   it("is shown on the post its issue was reported from, to every reader of the post", async () => {
     const NOTICE = notice();
     const issueId = await filed(plain);
-    const audiences = await as(resident, "GET", "/api/feed/audiences");
+    const audiences = await requestAs(resident, "GET", "/api/feed/audiences");
     const allId = audiences
       .json<{ audiences: { id: string; kind: string }[] }>()
       .audiences.find((audience) => audience.kind === "ALL")?.id;
@@ -2274,14 +2361,22 @@ describe("a known fault", () => {
       select: { id: true },
     });
 
-    const before = await as(neighbour, "GET", `/api/feed/posts/${post.id}`);
+    const before = await requestAs(
+      neighbour,
+      "GET",
+      `/api/feed/posts/${post.id}`,
+    );
     expect(before.statusCode).toBe(200);
     expect(before.json()).toMatchObject({ knownFault: null, issue: null });
 
-    await as(board, "PUT", `/api/issue-queue/${issueId}/known-fault`, {
+    await requestAs(board, "PUT", `/api/issue-queue/${issueId}/known-fault`, {
       body: NOTICE,
     });
-    const after = await as(neighbour, "GET", `/api/feed/posts/${post.id}`);
+    const after = await requestAs(
+      neighbour,
+      "GET",
+      `/api/feed/posts/${post.id}`,
+    );
     expect(after.json()).toMatchObject({
       knownFault: { body: NOTICE, signature: "BOARD" },
       // The report itself stays the reporter's and the handlers'.
@@ -2290,34 +2385,42 @@ describe("a known fault", () => {
 
     // The post is read the way the known faults are: not while the board
     // keeps the issue to itself.
-    await as(board, "POST", `/api/issue-queue/${issueId}/access`, {
+    await requestAs(board, "POST", `/api/issue-queue/${issueId}/access`, {
       boardOnly: true,
     });
-    const kept = await as(neighbour, "GET", `/api/feed/posts/${post.id}`);
+    const kept = await requestAs(
+      neighbour,
+      "GET",
+      `/api/feed/posts/${post.id}`,
+    );
     expect(kept.json()).toMatchObject({ knownFault: null });
-    await as(board, "POST", `/api/issue-queue/${issueId}/access`, {
+    await requestAs(board, "POST", `/api/issue-queue/${issueId}/access`, {
       boardOnly: false,
     });
 
-    await as(board, "DELETE", `/api/issue-queue/${issueId}/known-fault`);
-    const withdrawn = await as(neighbour, "GET", `/api/feed/posts/${post.id}`);
+    await requestAs(board, "DELETE", `/api/issue-queue/${issueId}/known-fault`);
+    const withdrawn = await requestAs(
+      neighbour,
+      "GET",
+      `/api/feed/posts/${post.id}`,
+    );
     expect(withdrawn.json()).toMatchObject({ knownFault: null });
   });
 
   it("stops showing when the board keeps the issue to itself, and is cleared when it closes", async () => {
     const NOTICE = notice();
     const issueId = await filed(plain);
-    await as(board, "PUT", `/api/issue-queue/${issueId}/known-fault`, {
+    await requestAs(board, "PUT", `/api/issue-queue/${issueId}/known-fault`, {
       body: NOTICE,
     });
     expect((await shown(resident)).some((f) => f.body === NOTICE)).toBe(true);
 
-    await as(board, "POST", `/api/issue-queue/${issueId}/access`, {
+    await requestAs(board, "POST", `/api/issue-queue/${issueId}/access`, {
       boardOnly: true,
     });
     expect((await shown(resident)).some((f) => f.body === NOTICE)).toBe(false);
 
-    await as(board, "POST", `/api/issue-queue/${issueId}/access`, {
+    await requestAs(board, "POST", `/api/issue-queue/${issueId}/access`, {
       boardOnly: false,
     });
     expect((await shown(resident)).some((f) => f.body === NOTICE)).toBe(true);
@@ -2336,7 +2439,7 @@ describe("a known fault", () => {
     const NOTICE = notice();
     const closed = await filed(plain);
     await close(closed, plain);
-    const onClosed = await as(
+    const onClosed = await requestAs(
       board,
       "PUT",
       `/api/issue-queue/${closed}/known-fault`,
@@ -2346,7 +2449,7 @@ describe("a known fault", () => {
     expect(onClosed.json()).toMatchObject({ reason: "issue-closed" });
 
     const kept = await filed(boardOnly);
-    const onKept = await as(
+    const onKept = await requestAs(
       board,
       "PUT",
       `/api/issue-queue/${kept}/known-fault`,
@@ -2358,7 +2461,7 @@ describe("a known fault", () => {
     expect(onKept.json()).toMatchObject({ reason: "known-fault-board-only" });
 
     const open = await filed(plain);
-    const numbered = await as(
+    const numbered = await requestAs(
       board,
       "PUT",
       `/api/issue-queue/${open}/known-fault`,
@@ -2380,11 +2483,11 @@ describe("a known fault", () => {
   it("is on the timeline, published and withdrawn, and never its text", async () => {
     const NOTICE = notice();
     const issueId = await filed(plain);
-    await as(board, "PUT", `/api/issue-queue/${issueId}/known-fault`, {
+    await requestAs(board, "PUT", `/api/issue-queue/${issueId}/known-fault`, {
       body: NOTICE,
     });
-    await as(board, "DELETE", `/api/issue-queue/${issueId}/known-fault`);
-    const timeline = await as(
+    await requestAs(board, "DELETE", `/api/issue-queue/${issueId}/known-fault`);
+    const timeline = await requestAs(
       board,
       "GET",
       `/api/issue-queue/${issueId}/timeline`,
