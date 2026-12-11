@@ -17,7 +17,7 @@ export async function render(
   platform.throwIfAborted();
   // @ts-expect-error The signal is the platform's type, not `any`.
   const wrong: number = context.signal;
-  void wrong;
+  String(wrong);
   return answer.text();
 }
 
@@ -25,7 +25,7 @@ export async function render(
 // `Response` as it is, without a cast.
 export function serve(file: PluginMediaFile): Response {
   const platform: ReadableStream = file.stream;
-  void platform;
+  String(platform.locked);
   return new Response(file.stream, {
     headers: { "content-type": file.contentType },
   });

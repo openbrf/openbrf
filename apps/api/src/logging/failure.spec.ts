@@ -94,7 +94,7 @@ describe("failureFrames", () => {
     // before the rename: the stack then begins with a name the error no longer
     // has, and the head cannot be cut off by the error's current one.
     const error = new Error("Recipient refused\n    at anna@example.se");
-    void error.stack;
+    expect(error.stack).toBeDefined();
     error.name = "DeliveryError";
 
     const frames = failureFrames(error) ?? "";
@@ -111,7 +111,7 @@ describe("failureFrames", () => {
     const error = new Error(
       "Recipient refused\n    at anna@example.se\n    at /data/plugins/other/index.js:1:1",
     );
-    void error.stack;
+    expect(error.stack).toBeDefined();
     error.name = "DeliveryError";
 
     const frames = failureFrames(error);
@@ -125,7 +125,7 @@ describe("failureFrames", () => {
     // No head can be told from the message lines below it any more, so no
     // line can be told to be a frame.
     const error = new Error("Recipient refused\n    at anna@example.se");
-    void error.stack;
+    expect(error.stack).toBeDefined();
     error.message = "Delivery failed";
 
     expect(failureFrames(error)).toBeUndefined();
@@ -136,7 +136,7 @@ describe("failureFrames", () => {
     // the lines it lost are left below the head. Only the frame shape - a
     // location at the end - tells them from the frames.
     const error = new Error("Recipient refused\n    at anna@example.se");
-    void error.stack;
+    expect(error.stack).toBeDefined();
     error.message = "Recipient refused";
 
     const frames = failureFrames(error) ?? "";

@@ -315,11 +315,16 @@ function install(): { status: number | null; output: string } {
   return { status: result.status, output: `${result.stdout}${result.stderr}` };
 }
 
-/** The index builds this suite planted, whatever became of them. */
+/**
+ * The index builds this suite planted, whatever became of them: by name for
+ * the ones that carry the suite's own, by id for the ones that carry a
+ * migration's.
+ */
 async function plantedBuilds(): Promise<number> {
   const [row] = await owner.$queryRawUnsafe<{ count: number }[]>(
-    "SELECT count(*)::int AS count FROM pgboss.bam WHERE name = $1",
+    "SELECT count(*)::int AS count FROM pgboss.bam WHERE name = $1 OR id = ANY($2::uuid[])",
     BUILD,
+    migrationBuildIds,
   );
   return row?.count ?? 0;
 }
@@ -345,7 +350,32 @@ async function foreignWriters(): Promise<string[]> {
   return rows.map((row) => row.grantee);
 }
 
-/** A pending index build, which pg-boss's runner would execute verbatim. */
+/** The rows `plantMigrationBuild` planted, for the cleanup and the count. */
+const migrationBuildIds: string[] = [];
+
+/**
+ * A pending index build that is the one pg-boss's own migration 45 queues for
+ * the shared job table, which is already built on this schema, so running it
+ * again changes nothing. From 12.41 pg-boss runs only a command that matches
+ * one of its migrations, by name, version, table and text, and leaves any
+ * other pending, so a made-up command can no longer stand in for an owner's
+ * build that is left to run.
+ */
+async function plantMigrationBuild(): Promise<void> {
+  const [row] = await owner.$queryRawUnsafe<{ id: string }[]>(
+    `INSERT INTO pgboss.bam (name, version, status, table_name, command)
+     VALUES ('upsert_index_build', $1, 'pending', 'job_common', $2)
+     RETURNING id`,
+    UPGRADE_VERSION,
+    `CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS job_common_i13 ON pgboss.job_common (name, singleton_key) WHERE state = 'created' AND upsert_by_key`,
+  );
+  if (row === undefined) {
+    throw new Error("The index build was not planted.");
+  }
+  migrationBuildIds.push(row.id);
+}
+
+/** A pending index build with a command of the suite's own. */
 async function plantBuild(command: string): Promise<void> {
   await owner.$executeRawUnsafe(
     `INSERT INTO pgboss.bam (name, version, status, table_name, command)
@@ -371,8 +401,9 @@ afterAll(async () => {
     QUEUE,
   );
   await owner.$executeRawUnsafe(
-    "DELETE FROM pgboss.bam WHERE name = $1",
+    "DELETE FROM pgboss.bam WHERE name = $1 OR id = ANY($2::uuid[])",
     BUILD,
+    migrationBuildIds,
   );
   await owner.$executeRawUnsafe(`DROP TABLE IF EXISTS ${PLANTED_TABLE}`);
   await owner.$executeRawUnsafe(`DROP ROLE IF EXISTS ${PROBE_ROLE}`);
@@ -739,10 +770,15 @@ describe("the job schema install", () => {
       await foreignWriters(),
       "roles other than the owner that can write pgboss.bam",
     ).toEqual([]);
-    await plantBuild("SELECT 1");
+    await plantMigrationBuild();
 
     const installed = install();
     expect(installed.status, installed.output).toBe(0);
     expect(await plantedBuilds(), "the build is still there").toBe(1);
+    const [build] = await owner.$queryRawUnsafe<{ status: string }[]>(
+      "SELECT status FROM pgboss.bam WHERE id = ANY($1::uuid[])",
+      migrationBuildIds,
+    );
+    expect(build?.status, "the owner's build ran").toBe("completed");
   }, 90_000);
 });
