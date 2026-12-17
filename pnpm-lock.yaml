@@ -195,7 +195,7 @@ overrides:
   better-sqlite3: ^13.0.3
   deepmerge-ts: '>=8.0.0'
   '@prisma/config>effect': ^3.22.1
-  fastify: 5.12.7
+  fastify: 5.12.9
   mysql2: ^3.23.1
   '@module-federation/dts-plugin>undici': ^7.30.1
   '@module-federation/dts-plugin>ws': ^8.23.0
@@ -305,8 +305,8 @@ importers:
         specifier: 2.0.6
         version: 2.0.6
       fastify:
-        specifier: 5.12.7
-        version: 5.12.7
+        specifier: 5.12.9
+        version: 5.12.9
       fflate:
         specifier: ^0.8.4
         version: 0.8.4
@@ -3268,8 +3268,8 @@ packages:
   fastify-plugin@6.0.0:
     resolution: {integrity: sha512-fZOty7z3O7vOliF6d8bHE3wiEh1KcNnKEQensSgTk9C1DvN6nRLS++XVd86v33Hw/8u9Un8A1zDrQ8ujcQDHEg==}
 
-  fastify@5.12.7:
-    resolution: {integrity: sha512-v4pEPsTRPuqlDIYiQFB+BHjVN4SdHX9u0ABk0ZDUKbbdY1vsNryUd1j4Z+jQEZajvYIVk047Kimva9/AJ79GYw==}
+  fastify@5.12.9:
+    resolution: {integrity: sha512-xyRcl5HTE58OhsiIVJv6spliW8tS8dRkBTrty6C39fFzFE2yx3hh1GFlEajmBTMzI9GPaPRw5M2p6iKy4c9PZg==}
 
   fastq@1.20.3:
     resolution: {integrity: sha512-XKv5nnLs6nLF71NgiKJLIZFLkPyIEuOselLG7ujZnGrRfQK8HpvY+WqKhAJUAdLomwVHErVS4LfxFlPq0/FTAw==}
@@ -5491,7 +5491,7 @@ snapshots:
       '@nestjs/common': 12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)
       '@nestjs/core': 12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2))(reflect-metadata@0.2.2)(rxjs@7.8.2)
       fast-querystring: 1.1.2
-      fastify: 5.12.7
+      fastify: 5.12.9
       find-my-way: 9.10.2
       light-my-request: 6.8.1
       path-to-regexp: 8.4.2
@@ -7169,7 +7169,7 @@ snapshots:
 
   fastify-plugin@6.0.0: {}
 
-  fastify@5.12.7:
+  fastify@5.12.9:
     dependencies:
       '@fastify/ajv-compiler': 4.0.6
       '@fastify/error': 4.2.0
