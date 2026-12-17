@@ -12,4 +12,4 @@
 # shares, and from CI's own copy in the GitHub Container Registry when the
 # mirror has not cached a new digest yet (scripts/ci-images.mjs). Semgrep
 # publishes to no other registry. The digest is the same on all three.
-FROM semgrep/semgrep:1.188.0@sha256:6b9720fe4840fd9469f9189ce61a8cfa5ff6200c786e7ef5a822c3ec58f880c8
+FROM semgrep/semgrep:1.189.0@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40
