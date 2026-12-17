@@ -221,5 +221,5 @@ packageExtensions:
 # `@voidzero-dev/vite-plus-core` version that `vite-plus` depends on, or
 # `vp build` refuses to start.
 catalog:
-  vite: npm:@voidzero-dev/vite-plus-core@8.4.0
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
   vite-plus: 1.10.0
