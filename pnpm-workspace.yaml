@@ -160,7 +160,7 @@ overrides:
   # Not below 5.12.6: GHSA-389g-gv7q-r4x8 (a `propertyNames` header deny-list
   # in canonical case never matched the lowercased request headers) affects
   # 5.12.2 up to 5.12.5.
-  fastify: "5.12.7"
+  fastify: "5.12.9"
   # GHSA-rgwj-5xj2-c3m3: the compressed MySQL protocol handler inflates a
   # packet with no output cap, so a hostile server can expand a small packet
   # into gigabytes of client memory. Fixed in 3.23.1. The Prisma CLI depends on
@@ -221,5 +221,5 @@ packageExtensions:
 # `@voidzero-dev/vite-plus-core` version that `vite-plus` depends on, or
 # `vp build` refuses to start.
 catalog:
-  vite: npm:@voidzero-dev/vite-plus-core@8.4.0
-  vite-plus: 1.9.0
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
+  vite-plus: 1.10.0
