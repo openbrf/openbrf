@@ -213,7 +213,23 @@ function linksControlledBy(trigger: HTMLElement): string[] {
     .map((link) => link.getAttribute("href") ?? "");
 }
 
+/*
+ * A phone's window. jsdom answers matchMedia from its own 1024px window, which
+ * is exactly where the band takes over (64rem), so the menu's sheet would close
+ * itself the moment it opened. These tests mean the bar, which is a window
+ * narrower than that.
+ */
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+});
+
 afterEach(() => {
+  vi.unstubAllGlobals();
   location.pathname = "/";
   fetchPluginViews.mockClear();
   fetchAudiences.mockReset();
