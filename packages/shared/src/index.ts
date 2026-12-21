@@ -326,6 +326,7 @@ export {
   localDaysBetween,
   localMinuteOf,
   localWeekAround,
+  middayOf,
   MINUTES_PER_DAY,
   parseLocalDay,
 } from "./stockholm-calendar.ts";

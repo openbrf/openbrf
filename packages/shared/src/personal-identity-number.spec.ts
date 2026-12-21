@@ -166,6 +166,40 @@ describe("a number written without its century", () => {
       ),
     ).toBe(needs);
   });
+
+  it("is checked a Stockholm calendar year either side, whatever the host's zone", () => {
+    const hostZone = process.env.TZ;
+    process.env.TZ = "UTC";
+    try {
+      // 23:30 on Saturday 28 March 2026 in Stockholm, still winter time. A year
+      // on is 28 March 2027, which reads 270329-1232 as 1927 as today does. The
+      // same UTC time a year on is half past midnight on the 29th in Stockholm,
+      // the clocks having gone forward that Sunday, where it reads 2027.
+      expect(
+        personalIdentityNumberNeedsCentury(
+          "270329-1232",
+          new Date("2026-03-28T22:30:00Z"),
+        ),
+      ).toBe(false);
+    } finally {
+      if (hostZone === undefined) {
+        delete process.env.TZ;
+      } else {
+        process.env.TZ = hostZone;
+      }
+    }
+  });
+
+  it("is checked on 1 March a year either side of 29 February", () => {
+    // 290301-1236 reads 1929 on 29 February 2028 and 2029 a year later, on
+    // 1 March 2029.
+    expect(
+      personalIdentityNumberNeedsCentury(
+        "290301-1236",
+        new Date("2028-02-29T12:00:00+01:00"),
+      ),
+    ).toBe(true);
+  });
 });
 
 describe("parsePersonalIdentityNumber", () => {

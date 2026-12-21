@@ -1,5 +1,13 @@
 import { Logger } from "@nestjs/common";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
 import type { Env } from "../config/env";
 import type { FieldEncryptionService } from "../crypto/field-encryption.service";
@@ -88,78 +96,153 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("the century a version-1 number is given", () => {
-  it("is the one of the day the row was made, whatever changed it since", async () => {
-    vi.spyOn(Logger.prototype, "log").mockImplementation(() => undefined);
-    const warn = vi
-      .spyOn(Logger.prototype, "warn")
-      .mockImplementation(() => undefined);
+/**
+ * Host zones the century is read under: east of Stockholm, Stockholm, UTC and
+ * west of it.
+ *
+ * The reading is the Stockholm calendar's, and a host that is not in Stockholm
+ * must not move it. CI runs in UTC, where a date built from the host's own
+ * fields still falls on the same Stockholm day, so a slip only shows in a zone
+ * ahead of Stockholm's; Node takes a new TZ at run time, so each zone is set
+ * here rather than left to the machine the suite runs on.
+ */
+const HOST_ZONES = [
+  "Asia/Bangkok",
+  "Europe/Stockholm",
+  "UTC",
+  "America/Los_Angeles",
+];
 
-    await expect(
-      reindex({
-        written: "261201-1235",
-        indexedAs: "20261201-1235",
-        createdAt: new Date(2026, 2, 15, 12),
-        updatedAt: new Date(2026, 11, 2, 12),
-      }),
-    ).resolves.toBe("19261201-1235");
-    // The December change could have been the number's own, so it is said.
-    expect(warn).toHaveBeenCalledOnce();
-  });
+describe.each(HOST_ZONES)(
+  "the century a version-1 number is given, on a host in %s",
+  (zone) => {
+    const hostZone = process.env.TZ;
+    beforeAll(() => {
+      process.env.TZ = zone;
+    });
+    afterAll(() => {
+      if (hostZone === undefined) {
+        delete process.env.TZ;
+      } else {
+        process.env.TZ = hostZone;
+      }
+    });
 
-  it("is the one its index shows when the number came later", async () => {
-    vi.spyOn(Logger.prototype, "log").mockImplementation(() => undefined);
-    const warn = vi
-      .spyOn(Logger.prototype, "warn")
-      .mockImplementation(() => undefined);
+    it("is the one of the day the row was made, whatever changed it since", async () => {
+      vi.spyOn(Logger.prototype, "log").mockImplementation(() => undefined);
+      const warn = vi
+        .spyOn(Logger.prototype, "warn")
+        .mockImplementation(() => undefined);
 
-    // Indexed as 2025, so written in 2025, and by November: a birthday on
-    // 1 December still to come, so 1925.
-    await expect(
-      reindex({
-        written: "251201-1236",
-        indexedAs: "20251201-1236",
-        createdAt: new Date(2024, 5, 1, 12),
-        updatedAt: new Date(2025, 10, 1, 12),
-      }),
-    ).resolves.toBe("19251201-1236");
-    expect(warn).not.toHaveBeenCalled();
-  });
+      await expect(
+        reindex({
+          written: "261201-1235",
+          indexedAs: "20261201-1235",
+          createdAt: new Date(2026, 2, 15, 12),
+          updatedAt: new Date(2026, 11, 2, 12),
+        }),
+      ).resolves.toBe("19261201-1235");
+      // The December change could have been the number's own, so it is said.
+      expect(warn).toHaveBeenCalledOnce();
+    });
 
-  it("is the one of the day the row was made when its index says that year", async () => {
-    vi.spyOn(Logger.prototype, "log").mockImplementation(() => undefined);
-    const warn = vi
-      .spyOn(Logger.prototype, "warn")
-      .mockImplementation(() => undefined);
+    it("is the one its index shows when the number came later", async () => {
+      vi.spyOn(Logger.prototype, "log").mockImplementation(() => undefined);
+      const warn = vi
+        .spyOn(Logger.prototype, "warn")
+        .mockImplementation(() => undefined);
 
-    await expect(
-      reindex({
-        written: "251201-1236",
-        indexedAs: "19251201-1236",
-        createdAt: new Date(2024, 5, 1, 12),
-        updatedAt: new Date(2026, 9, 1, 12),
-      }),
-    ).resolves.toBe("19251201-1236");
-    expect(warn).not.toHaveBeenCalled();
-  });
+      // Indexed as 2025, so written in 2025, and by November: a birthday on
+      // 1 December still to come, so 1925.
+      await expect(
+        reindex({
+          written: "251201-1236",
+          indexedAs: "20251201-1236",
+          createdAt: new Date(2024, 5, 1, 12),
+          updatedAt: new Date(2025, 10, 1, 12),
+        }),
+      ).resolves.toBe("19251201-1236");
+      expect(warn).not.toHaveBeenCalled();
+    });
 
-  it("follows the year a person turns 100 for a number written with a plus", async () => {
-    vi.spyOn(Logger.prototype, "log").mockImplementation(() => undefined);
-    const warn = vi
-      .spyOn(Logger.prototype, "warn")
-      .mockImplementation(() => undefined);
+    it("is the one of the day the row was made when its index says that year", async () => {
+      vi.spyOn(Logger.prototype, "log").mockImplementation(() => undefined);
+      const warn = vi
+        .spyOn(Logger.prototype, "warn")
+        .mockImplementation(() => undefined);
 
-    await expect(
-      reindex({
-        written: "251201+1236",
-        indexedAs: "19251201+1236",
-        createdAt: new Date(2024, 5, 1, 12),
-        updatedAt: new Date(2025, 5, 1, 12),
-      }),
-    ).resolves.toBe("19251201+1236");
-    expect(warn).not.toHaveBeenCalled();
-  });
-});
+      await expect(
+        reindex({
+          written: "251201-1236",
+          indexedAs: "19251201-1236",
+          createdAt: new Date(2024, 5, 1, 12),
+          updatedAt: new Date(2026, 9, 1, 12),
+        }),
+      ).resolves.toBe("19251201-1236");
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it("follows the year a person turns 100 for a number written with a plus", async () => {
+      vi.spyOn(Logger.prototype, "log").mockImplementation(() => undefined);
+      const warn = vi
+        .spyOn(Logger.prototype, "warn")
+        .mockImplementation(() => undefined);
+
+      await expect(
+        reindex({
+          written: "251201+1236",
+          indexedAs: "19251201+1236",
+          createdAt: new Date(2024, 5, 1, 12),
+          updatedAt: new Date(2025, 5, 1, 12),
+        }),
+      ).resolves.toBe("19251201+1236");
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it("reads 31 December on the Stockholm calendar, whatever the host's zone", async () => {
+      vi.spyOn(Logger.prototype, "log").mockImplementation(() => undefined);
+      const warn = vi
+        .spyOn(Logger.prototype, "warn")
+        .mockImplementation(() => undefined);
+
+      // Version 1 read this number as 2026 by the year alone on every day of
+      // 2026 and 2027, so the index cannot place it and it is taken as written
+      // when the row was made: a birthday on 31 December still to come, so 1926.
+      // A reference that fell on 30 December read 2026 as 1926, saw version 1's
+      // reading move between the two days, and took 2026 from the index.
+      await expect(
+        reindex({
+          written: "261231-1238",
+          indexedAs: "20261231-1238",
+          createdAt: new Date("2026-09-01T12:00:00+02:00"),
+          updatedAt: new Date("2027-02-01T12:00:00+01:00"),
+        }),
+      ).resolves.toBe("19261231-1238");
+      // The February change could have been the number's own, so it is said.
+      expect(warn).toHaveBeenCalledOnce();
+    });
+
+    it("puts 1 January on the Stockholm calendar, whatever the host's zone", async () => {
+      vi.spyOn(Logger.prototype, "log").mockImplementation(() => undefined);
+      const warn = vi
+        .spyOn(Logger.prototype, "warn")
+        .mockImplementation(() => undefined);
+
+      // Indexed as 2027's reading, so written in 2027, and that year's every
+      // day reads 2027-01-01 the same: nothing to warn about. A 1 January that
+      // fell on 31 December 2026 read 1927 there and warned.
+      await expect(
+        reindex({
+          written: "270101-1239",
+          indexedAs: "20270101-1239",
+          createdAt: new Date("2026-09-01T12:00:00+02:00"),
+          updatedAt: new Date("2027-02-01T12:00:00+01:00"),
+        }),
+      ).resolves.toBe("20270101-1239");
+      expect(warn).not.toHaveBeenCalled();
+    });
+  },
+);
 
 /** A lock no other run holds. */
 const free = {

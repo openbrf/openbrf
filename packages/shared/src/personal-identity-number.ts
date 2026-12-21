@@ -1,4 +1,9 @@
-import { compareLocalDays, localDayOf } from "./stockholm-calendar.ts";
+import {
+  addLocalDays,
+  compareLocalDays,
+  localDayOf,
+  middayOf,
+} from "./stockholm-calendar.ts";
 
 /**
  * The Swedish personal identity number (personnummer), as parsed, normalized,
@@ -529,11 +534,21 @@ function isBornBy(
   return compareLocalDays(birth, localDayOf(referenceDate)) <= 0;
 }
 
-/** The same moment a number of years away; 29 February moves to 1 March. */
+/**
+ * The same Stockholm calendar date a number of years away; 29 February moves
+ * to 1 March.
+ *
+ * Moved on the Stockholm calendar, which is the one a reading uses, and not
+ * with `setFullYear`, which keeps the host's wall clock. Where the host's
+ * offset from Stockholm differs between the two years - on the last Saturday
+ * of March in one of them, say - that lands an evening reference on the
+ * following Stockholm day.
+ */
 function yearsFrom(date: Date, years: number): Date {
-  const moved = new Date(date.getTime());
-  moved.setFullYear(moved.getFullYear() + years);
-  return moved;
+  const day = localDayOf(date);
+  // Shifting by no days is what carries a 29 February outside a leap year
+  // into March.
+  return middayOf(addLocalDays({ ...day, year: day.year + years }, 0));
 }
 
 /**
