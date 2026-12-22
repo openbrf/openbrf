@@ -258,6 +258,14 @@ describe("deleting a removed plugin's queues as the runtime role", () => {
   let runtimePrisma: PrismaClient;
 
   /**
+   * The cron expression of a schedule no pass may send: 03:00 UTC on the first
+   * of the month six months from now. A time of day alone, with no date, is due
+   * for a minute every day, and a run during it has a pass send the occurrence
+   * beside the one a case forwards by hand.
+   */
+  const notDue = `0 3 1 ${((new Date().getUTCMonth() + 6) % 12) + 1} *`;
+
+  /**
    * Puts a cron occurrence on pg-boss's own queue, as a cron pass of pg-boss
    * before 12.40 did.
    */
@@ -430,7 +438,7 @@ describe("deleting a removed plugin's queues as the runtime role", () => {
       { attempt: 1 },
       new Date(Date.now() + 3_600_000),
     );
-    await runtime.schedule(`${prefix}nightly`, "0 3 * * *", { run: 1 });
+    await runtime.schedule(`${prefix}nightly`, notDue, { run: 1 });
     const events = new FinanceEventsService(runtime);
     events.bindServing((id) => id === pluginId);
     await events.listen(pluginId, () => undefined);
@@ -478,7 +486,7 @@ describe("deleting a removed plugin's queues as the runtime role", () => {
     // its queue again under the same name.
     const nightly = `${prefix}nightly`;
     const siblingNightly = `${siblingPrefix}nightly`;
-    await runtime.schedule(nightly, "0 3 * * *", { run: 1 });
+    await runtime.schedule(nightly, notDue, { run: 1 });
     await runtime.ensureQueue(siblingNightly);
     const occurrence = (name: string) => ({
       name,
@@ -611,8 +619,8 @@ describe("deleting a removed plugin's queues as the runtime role", () => {
     // sends it on to the queue made again under the name.
     const late = `${prefix}late`;
     const siblingLate = `${siblingPrefix}late`;
-    await runtime.schedule(late, "0 3 * * *", { from: "removed" });
-    await runtime.schedule(siblingLate, "0 3 * * *", { from: "sibling" });
+    await runtime.schedule(late, notDue, { from: "removed" });
+    await runtime.schedule(siblingLate, notDue, { from: "sibling" });
     const read = async (name: string) => {
       const schedule = await runtime.instance.getSchedule(name);
       if (schedule === null) {
@@ -635,7 +643,7 @@ describe("deleting a removed plugin's queues as the runtime role", () => {
     await runtime.work(siblingLate, (data) => {
       siblingReceived.push(data);
     });
-    await runtime.schedule(late, "0 3 * * *", { from: "next" });
+    await runtime.schedule(late, notDue, { from: "next" });
     const next = await read(late);
 
     // The held pass puts its occurrences on now, and a later pass the next
@@ -675,9 +683,10 @@ describe("deleting a removed plugin's queues as the runtime role", () => {
       await runtime.ensureQueue(name);
       await prisma.$executeRawUnsafe(
         `INSERT INTO pgboss.schedule (name, key, cron, data, options)
-         VALUES ($1, '', '0 3 * * *', $2::jsonb, '{}'::jsonb)`,
+         VALUES ($1, '', $3, $2::jsonb, '{}'::jsonb)`,
         name,
         JSON.stringify({ privateFromPreviousPackage: from }),
+        notDue,
       );
     }
 
@@ -717,7 +726,7 @@ describe("deleting a removed plugin's queues as the runtime role", () => {
     await runtime.work(siblingLegacy, (data) => {
       siblingReceived.push(data);
     });
-    await runtime.schedule(legacy, "0 3 * * *", { from: "next" });
+    await runtime.schedule(legacy, notDue, { from: "next" });
     const next = await read(legacy);
     await runtime.send(legacy, { sent: "next" });
 

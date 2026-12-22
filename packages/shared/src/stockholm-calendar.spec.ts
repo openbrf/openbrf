@@ -13,6 +13,7 @@ import {
   localDaysBetween,
   localMinuteOf,
   localWeekAround,
+  middayOf,
   parseLocalDay,
 } from "./stockholm-calendar.ts";
 
@@ -142,6 +143,30 @@ describe("reading an instant back", () => {
 
   it("reads the summer offset off a summer instant", () => {
     expect(localMinuteOf(new Date("2027-07-15T10:00:00.000Z"))).toBe(12 * 60);
+  });
+});
+
+describe("an instant on a date", () => {
+  it.each([
+    [
+      "the Sunday the clocks go forward",
+      MARCH_SUNDAY,
+      "2027-03-28T10:00:00.000Z",
+    ],
+    [
+      "the Sunday the clocks go back",
+      OCTOBER_SUNDAY,
+      "2027-10-31T11:00:00.000Z",
+    ],
+    [
+      "the first of January",
+      { year: 2027, month: 1, day: 1 },
+      "2027-01-01T11:00:00.000Z",
+    ],
+  ])("is midday on %s", (_name, day, expected) => {
+    const midday = middayOf(day);
+    expect(midday.toISOString()).toBe(expected);
+    expect(localDayOf(midday)).toEqual(day);
   });
 });
 

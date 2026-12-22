@@ -200,6 +200,24 @@ export function instantAt(day: LocalDay, minuteOfDay: number): Date | null {
   return null;
 }
 
+/**
+ * An instant on a Stockholm calendar date: its midday.
+ *
+ * For a function that takes an instant and reads only the date it falls on,
+ * such as a reference date. `new Date(year, month, day)` is not one: it is
+ * midnight in the host's zone, which is the evening before in Stockholm on a
+ * host east of it. Midday rather than midnight because the clock never skips
+ * it, so there always is one.
+ */
+export function middayOf(day: LocalDay): Date {
+  const midday = instantAt(day, MINUTES_PER_DAY / 2);
+  /* c8 ignore next 3 -- unreachable: Sweden's clock changes at night */
+  if (midday === null) {
+    throw new Error(`No midday on ${formatLocalDay(day)}.`);
+  }
+  return midday;
+}
+
 /** The Stockholm calendar date an instant falls on. */
 export function localDayOf(instant: Date): LocalDay {
   const fields = fieldsAt(instant.getTime());

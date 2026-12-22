@@ -19,19 +19,12 @@ allowBuilds:
   # loads it, so the native binding must not be compiled.
   #
   # It rides along as an *optional peer* of better-auth and the Prisma CLI,
-  # which pnpm resolves anyway; `ignoredOptionalDependencies` cannot drop it,
-  # as that setting only covers `optionalDependencies`. The copy that lands is
+  # which pnpm resolves anyway; an `:optional` override cannot drop it, as
+  # that suffix only covers `optionalDependencies`. The copy that lands is
   # inert -- the build script is refused here and no code path imports the
   # module -- but it is still a copy, so which version lands is decided under
   # `overrides` below rather than left to the peer range.
   better-sqlite3: false
-
-# pdfjs-dist (the document reads) declares a native canvas binding as optional,
-# for rendering pages to images. Open BRF only reads a PDF's text layer and never
-# renders a page, so the binding is not installed: a native module the parser
-# can load is attack surface the text read does not need.
-ignoredOptionalDependencies:
-  - "@napi-rs/canvas"
 
 # pnpm holds a freshly published version back for a cooling-off period before
 # it will install it. Everything here is a version this repository asked for
@@ -113,17 +106,13 @@ minimumReleaseAgeExclude:
   - "@pnpm/exe.linux-loong64@12.23.0 || 12.26.0"
   - tar@8.0.5
 
-# An optional peer whose declared range trails the version this repository
-# runs. It is not loaded here, so the range is a statement about upstream's
-# test matrix rather than about this install.
-peerDependencyRules:
-  allowedVersions:
-    # The SQLite adapter's peer, held at 12 upstream. See the override below
-    # for why 13 is what gets installed.
-    "better-auth>better-sqlite3": "13"
-
 # Transitive dependency advisories we resolve ahead of the upstream package.
 overrides:
+  # pdfjs-dist (the document reads) declares a native canvas binding as optional,
+  # for rendering pages to images. Open BRF only reads a PDF's text layer and never
+  # renders a page, so the binding is not installed: a native module the parser
+  # can load is attack surface the text read does not need.
+  "@napi-rs/canvas:optional": "-"
   # GHSA-vwc7-r8mq-g2x9: extraction follows a symlink already present in the
   # destination, so an archive can overwrite a file outside it. Fixed in 0.6.1.
   # @module-federation/dts-plugin pins adm-zip at an exact 0.6.0 and extracts
@@ -138,6 +127,11 @@ overrides:
   # install prints. Bounded to 13 rather than left open: an override answers
   # for every copy in the tree, so a major nobody has looked at should not be
   # able to arrive through it.
+  # The override also covers better-auth's optional peer on it, which upstream
+  # holds at 12: an override without a dependency-type suffix answers for the
+  # peer range too, so no separate `:peer` entry is needed to accept 13 there
+  # (pnpm reports one as matching nothing). The peer is not loaded here, so its
+  # range is a statement about upstream's test matrix rather than this install.
   better-sqlite3: "^13.0.3"
   # GHSA: stack exhaustion when merging recursive object graphs. Reached only
   # through @prisma/config merging our own prisma.config.ts at CLI time, so the

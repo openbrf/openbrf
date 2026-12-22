@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, type OnModuleInit } from "@nestjs/common";
+import { localDayOf, middayOf } from "@openbrf/shared";
 
 import { ENV } from "../config/config.module";
 import type { Env } from "../config/env";
@@ -386,15 +387,15 @@ export class PersonReindexService implements OnModuleInit {
     person: StoredPerson,
   ): Promise<string> {
     const { createdAt, updatedAt } = person;
-    const atChange = byYearAlone(entered, updatedAt);
+    let year = localDayOf(updatedAt).year;
+    const atChange = byYearAlone(entered, year);
     // The days the number can have been written on.
     let from = createdAt;
     let to = updatedAt;
-    if (byYearAlone(entered, createdAt) !== atChange) {
+    if (byYearAlone(entered, localDayOf(createdAt).year) !== atChange) {
       // Version 1's reading moved on a 1 January between the two days, and
       // the index says on which side the number was written.
-      let year = updatedAt.getFullYear();
-      while (byYearAlone(entered, new Date(year - 1, 0, 1)) === atChange) {
+      while (byYearAlone(entered, year - 1) === atChange) {
         year--;
       }
       if (
@@ -402,9 +403,9 @@ export class PersonReindexService implements OnModuleInit {
         (await this.encryption.computeIndex(IDENTITY_NUMBER, atChange)) ===
           person.personalIdentityNumberIndex
       ) {
-        from = new Date(year, 0, 1);
+        from = middayOf({ year, month: 1, day: 1 });
       } else {
-        to = new Date(year - 1, 11, 31);
+        to = middayOf({ year: year - 1, month: 12, day: 31 });
       }
     }
     const first = withPersonalIdentityNumberCentury(entered, from);
@@ -474,15 +475,21 @@ export async function identityNumbersAwaitReindex(
 }
 
 /**
- * The number with the century version 1 read it with on a day: the latest
- * year not after that day's, judged by the year alone and not the birthday.
- * That is today's reading on the last day of the same year, when every birth
- * date of the year has come.
+ * The number with the century version 1 read it with on a day of a year: the
+ * latest year not after that one, judged by the year alone and not the
+ * birthday. That is today's reading on 31 December of the same year, when
+ * every birth date of the year has come.
+ *
+ * Years and days here are the Stockholm calendar's, which today's reading
+ * uses. Version 1 took the year in the host's zone, which differs from
+ * Stockholm's only in the hours around a new year. Version 2 replaced it in
+ * October 2026, before the first release, so it indexed numbers from August
+ * to October 2026 only and made none of its readings in those hours.
  */
-function byYearAlone(entered: string, day: Date): string {
+function byYearAlone(entered: string, year: number): string {
   return withPersonalIdentityNumberCentury(
     entered,
-    new Date(day.getFullYear(), 11, 31),
+    middayOf({ year, month: 12, day: 31 }),
   );
 }
 
