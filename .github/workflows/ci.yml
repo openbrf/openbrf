@@ -98,6 +98,17 @@ jobs:
       - name: Test
         run: pnpm test
 
+      # The API dates things on the Stockholm calendar, whatever zone its host
+      # is in. The runner is in UTC, behind Stockholm, where a date built from
+      # the host's own fields mostly still falls on the right Stockholm day, so
+      # the step above passes a slip into the host's calendar. In a zone ahead
+      # of Stockholm's such a date falls on the day before, and the unit tests
+      # fail on it. The step above built what the suite imports.
+      - name: Test the API in a zone east of Stockholm
+        run: pnpm --filter @openbrf/api exec vp test run
+        env:
+          TZ: Asia/Bangkok
+
   integration:
     name: Integration tests
     runs-on: ubuntu-latest
