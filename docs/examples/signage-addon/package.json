@@ -39,7 +39,7 @@
   "devDependencies": {
     "@nestjs/common": "12.6.3",
     "@openbrf/plugin-sdk": "1.7.0",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "esbuild": "0.28.2",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
