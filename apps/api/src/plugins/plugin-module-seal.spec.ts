@@ -1,3 +1,6 @@
+/* eslint-disable no-unused-private-class-members -- the fixture classes here
+   ask for services they never read: what a plugin's constructor asks for is
+   what the seal judges. */
 import {
   All,
   Body,

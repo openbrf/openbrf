@@ -213,7 +213,14 @@ function linksControlledBy(trigger: HTMLElement): string[] {
     .map((link) => link.getAttribute("href") ?? "");
 }
 
+// jsdom's window is 1024 px wide, where the band has taken over from the bar and
+// the sheet closes itself (NavSheet). The sheet's cases here are a phone's.
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", undefined);
+});
+
 afterEach(() => {
+  vi.unstubAllGlobals();
   location.pathname = "/";
   fetchPluginViews.mockClear();
   fetchAudiences.mockReset();
