@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { Inject, Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { MAX_REPLY_CHARACTERS } from "@openbrf/shared";
 
 import { AuditLogService } from "../audit/audit-log.service";
@@ -277,8 +277,6 @@ const MAX_SET_ASIDE_LISTED = 20;
 
 @Injectable()
 export class BoardMailboxService {
-  private readonly logger = new Logger(BoardMailboxService.name);
-
   constructor(
     @Inject(ENV) private readonly env: Env,
     private readonly prisma: PrismaService,

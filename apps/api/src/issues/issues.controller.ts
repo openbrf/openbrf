@@ -577,7 +577,6 @@ export class IssueReportController {
 export class IssueQueueController {
   constructor(
     private readonly issues: IssueService,
-    private readonly types: IssueTypeService,
     private readonly residents: IssueResidentsService,
     private readonly guide: ResponsibilityGuideService,
     private readonly conversation: IssueConversationService,
