@@ -1,10 +1,7 @@
-import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
-import { access, mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, parse } from "node:path";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { promisify } from "node:util";
 
 import type { DynamicModule, HttpException } from "@nestjs/common";
 import type { PluginHost } from "@openbrf/plugin-sdk";
@@ -19,6 +16,7 @@ import { CatalogClient } from "../packaging/catalog.client";
 import { dataPaths } from "../packaging/data-paths";
 import { JobQueueService } from "../jobs/job-queue.service";
 import { loadEnvForIntegrationTests } from "../testing/integration-env";
+import { PLUGIN_FIXTURE_CATALOG } from "../testing/plugin-fixtures";
 import { type BootPlugin, loadPlugins, type PluginBoot } from "./plugin-boot";
 import { scanPluginDirectory } from "./plugin-directory";
 import { PluginHostBinding } from "./plugin-host";
@@ -46,32 +44,8 @@ import { RestartCoordinator } from "./restart-coordinator.service";
  * of built here.
  */
 
-const run = promisify(execFile);
 const env = loadEnvForIntegrationTests();
 
-/**
- * The repository root.
- *
- * Found by walking up to the workspace file rather than counting directories
- * from this one, because the API is CommonJS in production and ESM under the
- * test runner and neither __dirname nor import.meta.dirname exists in both.
- */
-function repositoryRoot(): string {
-  const { root } = parse(process.cwd());
-  let directory = process.cwd();
-  for (;;) {
-    if (existsSync(join(directory, "pnpm-workspace.yaml"))) {
-      return directory;
-    }
-    if (directory === root) {
-      return process.cwd();
-    }
-    directory = dirname(directory);
-  }
-}
-
-const REPO_ROOT = repositoryRoot();
-const CATALOG = join(REPO_ROOT, "fixtures", "catalog", "catalog.json");
 const PLUGIN_ID = "occupancy";
 
 let prisma: PrismaClient | undefined;
@@ -84,31 +58,7 @@ let boot: PluginBoot;
 let i18n: I18nService;
 let entry: CatalogPluginEntry;
 
-/**
- * Builds the fixture when it is not already there.
- *
- * The catalog and the tarball are build output rather than committed files -
- * the digest changes whenever the fixture's source does, and a committed
- * digest would be wrong the first time somebody edited it. Building on demand
- * keeps this suite runnable from a clean clone.
- */
-async function ensureFixture(): Promise<void> {
-  try {
-    await access(CATALOG);
-    return;
-  } catch {
-    // Not built yet.
-  }
-  await run("node", [join(REPO_ROOT, "scripts", "build-fixture-catalog.mjs")], {
-    cwd: REPO_ROOT,
-    timeout: 300_000,
-    maxBuffer: 16 * 1024 * 1024,
-  });
-}
-
 beforeAll(async () => {
-  await ensureFixture();
-
   const client = new PrismaClient({
     adapter: new PrismaPg({ connectionString: env.DATABASE_URL }),
   });
@@ -120,7 +70,7 @@ beforeAll(async () => {
     ...env,
     OPENBRF_DATA_DIR: created,
     OPENBRF_PLUGINS_ENABLED: true,
-    OPENBRF_CATALOG_URL: pathToFileURL(CATALOG).href,
+    OPENBRF_CATALOG_URL: pathToFileURL(PLUGIN_FIXTURE_CATALOG).href,
     // The fixture index is not the curated one, which is exactly what this
     // flag gates.
     OPENBRF_UNCURATED_PLUGINS_ENABLED: true,
