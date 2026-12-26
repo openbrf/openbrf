@@ -1,10 +1,7 @@
-import { existsSync } from "node:fs";
-import { execFile } from "node:child_process";
-import { access, mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, parse } from "node:path";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { promisify } from "node:util";
 
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { Test } from "@nestjs/testing";
@@ -26,6 +23,7 @@ import {
   loadEnvForIntegrationTests,
   restoreEnvironmentVariable,
 } from "../testing/integration-env";
+import { PLUGIN_FIXTURE_CATALOG } from "../testing/plugin-fixtures";
 import { PluginInstallerService } from "./plugin-installer.service";
 import { PluginRegistryService } from "./plugin-registry.service";
 import { RestartCoordinator } from "./restart-coordinator.service";
@@ -48,25 +46,8 @@ import { RestartCoordinator } from "./restart-coordinator.service";
  * replacing the process.
  */
 
-const run = promisify(execFile);
 const env = loadEnvForIntegrationTests();
 
-function repositoryRoot(): string {
-  const { root } = parse(process.cwd());
-  let directory = process.cwd();
-  for (;;) {
-    if (existsSync(join(directory, "pnpm-workspace.yaml"))) {
-      return directory;
-    }
-    if (directory === root) {
-      return process.cwd();
-    }
-    directory = dirname(directory);
-  }
-}
-
-const REPO_ROOT = repositoryRoot();
-const CATALOG = join(REPO_ROOT, "fixtures", "catalog", "catalog.json");
 const PLUGIN_ID = "occupancy";
 
 /**
@@ -292,26 +273,10 @@ async function grant(options: {
   });
 }
 
-async function ensureFixture(): Promise<void> {
-  try {
-    await access(CATALOG);
-    return;
-  } catch {
-    // Not built yet.
-  }
-  await run("node", [join(REPO_ROOT, "scripts", "build-fixture-catalog.mjs")], {
-    cwd: REPO_ROOT,
-    timeout: 300_000,
-    maxBuffer: 16 * 1024 * 1024,
-  });
-}
-
 let adminCookie: string;
 let outsiderCookie: string;
 
 beforeAll(async () => {
-  await ensureFixture();
-
   const created = await mkdtemp(join(tmpdir(), "openbrf-plugin-http-"));
   workspace = created;
 
@@ -321,14 +286,14 @@ beforeAll(async () => {
   previousCatalogUrl = process.env.OPENBRF_CATALOG_URL;
   previousUncurated = process.env.OPENBRF_UNCURATED_PLUGINS_ENABLED;
   process.env.OPENBRF_DATA_DIR = created;
-  process.env.OPENBRF_CATALOG_URL = pathToFileURL(CATALOG).href;
+  process.env.OPENBRF_CATALOG_URL = pathToFileURL(PLUGIN_FIXTURE_CATALOG).href;
   process.env.OPENBRF_UNCURATED_PLUGINS_ENABLED = "true";
 
   const testEnv = {
     ...env,
     OPENBRF_DATA_DIR: created,
     OPENBRF_PLUGINS_ENABLED: true,
-    OPENBRF_CATALOG_URL: pathToFileURL(CATALOG).href,
+    OPENBRF_CATALOG_URL: pathToFileURL(PLUGIN_FIXTURE_CATALOG).href,
     OPENBRF_UNCURATED_PLUGINS_ENABLED: true,
   };
 
