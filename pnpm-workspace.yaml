@@ -180,16 +180,6 @@ overrides:
   # override moves it. Scoped to that parent and bounded to 8.x, so a major
   # nobody has looked at cannot arrive through it.
   "@module-federation/dts-plugin>ws": "^8.23.0"
-  # GHSA-42h4-gpjh-8xhf, GHSA-5pwf-qwq7-cwxj, GHSA-67qx-9g9r-35qr,
-  # GHSA-f3vc-4w2g-4762, GHSA-pvqx-4ghw-x6gp and GHSA-qx47-vpjg-465w: domutils
-  # takes excessive time, or overflows the stack, on deeply nested documents and
-  # feeds. All fixed in 4.1.0, and no 3.x release has the fixes. react-email
-  # reaches it through html-to-text 10, whose htmlparser2 10 asks for domutils 3.
-  # html-to-text calls only htmlparser2's `parseDocument`, which uses no domutils
-  # function, so the exposure here is nil. Scoped to that parent and bounded to
-  # 4.x. The entry can go once html-to-text takes htmlparser2 12, which asks for
-  # domutils 4 itself.
-  "htmlparser2>domutils": "^4.1.2"
   # Every copy of Vite is the one Vite+ ships (see `catalog` below), so the
   # plugins the web app builds with run inside the Vite that `vp` runs.
   vite@*: "catalog:"
