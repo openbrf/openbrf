@@ -1,6 +1,6 @@
 {
   "name": "Open BRF",
-  "image": "mcr.microsoft.com/devcontainers/javascript-node:5-26-trixie@sha256:a10d33dab2cceee38cae5c732dfd155a76d5cf915a3b22a269826697d52d0a44",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:5-26-trixie@sha256:294bebcbbc229249a8eb0867cf305e82aee9c307e95d46b02518c3335a663b51",
   "features": {
     // Docker CE from Docker's own apt repository. The feature's default is the
     // Moby packages, which are not published for Debian 13 (trixie), and it
