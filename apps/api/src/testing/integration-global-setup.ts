@@ -15,6 +15,7 @@ import {
   withDatabase,
   workerDatabaseName,
 } from "./integration-database";
+import { ensurePluginFixtureCatalog } from "./plugin-fixtures";
 
 /**
  * Provisions the databases the integration workers run against.
@@ -22,6 +23,8 @@ import {
  * Runs once per `pnpm test:int`, before any worker starts. It brings a
  * template database up to the current migrations and then clones it once per
  * worker, so each worker opens a schema that is migrated, empty and its own.
+ * It also builds the fixture plugin's catalog when it is missing, which the
+ * workers share.
  *
  * The template is rebuilt only when the migrations change. Applying them is
  * the expensive half of the work and their content is what decides whether the
@@ -226,4 +229,6 @@ export default async function setup(): Promise<void> {
   } finally {
     await client.end();
   }
+
+  await ensurePluginFixtureCatalog();
 }
