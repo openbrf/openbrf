@@ -2467,6 +2467,12 @@ string on a Swedish-first screen.
 caching, so a value changed in the admin interface reaches a long-running
 worker without a restart. A value whose field no longer exists is stripped.
 
+Each stored value is checked against its own field. One that an upgrade no
+longer accepts, such as a removed `select` option or a number outside a new
+bound, reads as the field's `default`, or is left out where there is none, even
+for a `required` field. The other values are read as usual, secrets included,
+so a plugin must be ready for any field without a `default` to be absent.
+
 ### Secret fields
 
 A `secret` field is for a credential: an API key, a token, the customer number

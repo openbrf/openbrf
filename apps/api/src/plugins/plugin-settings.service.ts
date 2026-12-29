@@ -54,8 +54,8 @@ export class PluginSettingsService {
 
   /**
    * The values `host.settings.read()` hands the plugin: the plain ones and
-   * the secrets in clear, validated against the declaration with its defaults
-   * applied.
+   * the secrets in clear, each validated against its field with the declared
+   * default applied.
    *
    * A value stored in the JSON under a key the declaration now marks secret is
    * left out, so a field an upgrade turned from `text` into `secret` is read as
@@ -83,8 +83,7 @@ export class PluginSettingsService {
       }
     }
 
-    const parsed = settingsValidator(schema).safeParse(values);
-    return parsed.success ? parsed.data : defaultSettings(schema);
+    return validatedByField(schema, values);
   }
 
   /**
@@ -127,11 +126,11 @@ export class PluginSettingsService {
       select: { settings: true, secretSettings: { select: { key: true } } },
     });
     const secrets = secretFields(schema);
-    const parsed = settingsValidator(withoutSecretFields(schema)).safeParse(
-      withoutKeys(storedObject(row?.settings ?? null), secrets),
-    );
     return {
-      values: parsed.success ? parsed.data : {},
+      values: validatedByField(
+        withoutSecretFields(schema),
+        withoutKeys(storedObject(row?.settings ?? null), secrets),
+      ),
       secretsSet: setSecretKeys(row?.secretSettings ?? [], secrets),
     };
   }
@@ -315,6 +314,30 @@ export class PluginSecretFieldError extends Error {
  */
 function secretContext(pluginId: string, key: string): string {
   return `${pluginId}/${key}`;
+}
+
+/**
+ * The stored values as the declaration reads them, one field at a time.
+ *
+ * A value its field now refuses - an option an upgraded plugin no longer
+ * offers, a number outside a new bound - falls back to the field's default, or
+ * is left unset. Validated as one object, that single value would take every
+ * other setting with it, credentials included.
+ */
+function validatedByField(
+  schema: PluginSettingsSchema,
+  stored: Record<string, unknown>,
+): PluginSettingsValues {
+  const values: PluginSettingsValues = {};
+  for (const field of schema.fields) {
+    const alone = { fields: [field] };
+    const parsed = settingsValidator(alone).safeParse(stored);
+    Object.assign(
+      values,
+      parsed.success ? parsed.data : defaultSettings(alone),
+    );
+  }
+  return values;
 }
 
 function secretFields(schema: PluginSettingsSchema): Map<string, SecretField> {

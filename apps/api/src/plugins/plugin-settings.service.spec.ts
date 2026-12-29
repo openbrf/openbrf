@@ -269,6 +269,86 @@ describe("a secret the board enters", () => {
   });
 });
 
+// An upgrade can narrow what a field accepts while the value it refuses is
+// still stored.
+describe("a stored value the declaration no longer accepts", () => {
+  const declare = (
+    options: string[],
+    tone: { default?: string; required?: boolean },
+  ): PluginSettingsSchema =>
+    pluginSettingsSchema.parse({
+      fields: [
+        ...SCHEMA.fields,
+        {
+          key: "tone",
+          labelKey: "settings.tone",
+          type: "select",
+          options: options.map((value) => ({ value, labelKey: value })),
+          ...tone,
+        },
+        { key: "limit", labelKey: "settings.limit", type: "number" },
+      ],
+    });
+  const before = declare(["plain", "formal"], {});
+
+  beforeEach(async () => {
+    await built.service.writeFromAdmin(
+      PLUGIN,
+      before,
+      {
+        values: { model: "claude-opus-5-5", tone: "formal", limit: 5 },
+        secrets: { apiKey: KEY, refreshToken: "rt-1" },
+      },
+      "person-1",
+    );
+  });
+
+  it.each([
+    ["the default", { default: "plain" }, { tone: "plain" }],
+    ["unset", {}, {}],
+    ["unset when required", { required: true }, {}],
+  ])(
+    "falls back to %s and keeps every other setting",
+    async (_label, tone, fallback) => {
+      const after = declare(["plain"], tone);
+      const kept = { model: "claude-opus-5-5", limit: 5, ...fallback };
+      const secrets = { apiKey: KEY, refreshToken: "rt-1" };
+
+      await expect(built.service.forPlugin(PLUGIN, after)).resolves.toEqual({
+        ...kept,
+        ...secrets,
+      });
+      await expect(built.service.forAdmin(PLUGIN, after)).resolves.toEqual({
+        values: kept,
+        secretsSet: ["apiKey", "refreshToken"],
+      });
+    },
+  );
+
+  it("is replaced by the next save, which keeps the rest", async () => {
+    const after = declare(["plain"], {});
+    const { values } = await built.service.forAdmin(PLUGIN, after);
+
+    await built.service.writeFromAdmin(
+      PLUGIN,
+      after,
+      { values, secrets: {} },
+      "person-1",
+    );
+
+    expect(built.rows.settings).toEqual({
+      model: "claude-opus-5-5",
+      limit: 5,
+    });
+    await expect(built.service.forPlugin(PLUGIN, after)).resolves.toEqual({
+      model: "claude-opus-5-5",
+      limit: 5,
+      apiKey: KEY,
+      refreshToken: "rt-1",
+    });
+  });
+});
+
 describe("a secret the plugin writes itself", () => {
   it("replaces its own secret, recorded on the plugin channel by key", async () => {
     await built.service.writeFromPlugin(PLUGIN, SCHEMA, "apiKey", KEY);
