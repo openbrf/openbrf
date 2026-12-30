@@ -129,6 +129,64 @@ describe("a not-found page that cannot be rendered", () => {
   });
 });
 
+/**
+ * Fastify sends again when an async handler resolves before its own response
+ * has left, which it has while an `onSend` hook is still running. The client
+ * still gets the first answer, so only the server sees it, as an
+ * ERR_HTTP_HEADERS_SENT in the log.
+ */
+describe("a path nothing serves", () => {
+  let app: NestFastifyApplication;
+  let webRoot: string;
+  let sends = 0;
+
+  beforeAll(async () => {
+    webRoot = mkdtempSync(join(tmpdir(), "openbrf-web-"));
+    writeFileSync(join(webRoot, "index.html"), "<!doctype html>");
+    const moduleRef = await Test.createTestingModule({}).compile();
+    app = moduleRef.createNestApplication<NestFastifyApplication>(
+      new FastifyAdapter(),
+    );
+    app
+      .getHttpAdapter()
+      .getInstance()
+      .addHook("onSend", async (_request, _reply, payload) => {
+        sends += 1;
+        // Still running when the handler's promise settles, on every run.
+        await new Promise((resolve) => setImmediate(resolve));
+        return payload;
+      });
+    // Sends without returning the reply, as the website's renderer does.
+    await serveSinglePageApp(app, webRoot, async (_request, reply) => {
+      void reply.code(404).send("No such page");
+    });
+    await app.init();
+    await app.getHttpAdapter().getInstance().ready();
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    rmSync(webRoot, { recursive: true, force: true });
+  });
+
+  it.each([
+    ["/api", '{"reason":"not-found"}'],
+    ["/api/nonexistent", '{"reason":"not-found"}'],
+    ["/stadgar", "No such page"],
+  ])("is answered once at %s", async (url, body) => {
+    sends = 0;
+
+    const response = await app
+      .getHttpAdapter()
+      .getInstance()
+      .inject({ method: "GET", url });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.body).toBe(body);
+    expect(sends).toBe(1);
+  });
+});
+
 describe("the client's page", () => {
   let app: NestFastifyApplication;
   let webRoot: string;
