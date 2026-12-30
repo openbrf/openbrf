@@ -1,3 +1,6 @@
+// The fixture classes declare dependencies only for the seal to refuse at boot,
+// so nothing reads them.
+/* oxlint-disable eslint/no-unused-private-class-members */
 import {
   All,
   Body,
