@@ -100,7 +100,8 @@ export function isAppRequest(url: string): boolean {
  * Nest container while this route is registered on the Fastify instance
  * underneath it. It is passed in rather than imported so this module keeps
  * knowing nothing about the application graph - and so a deployment serving the
- * API alone still answers, with the plain status it has always sent.
+ * API alone still answers, with the plain status it has always sent. A renderer
+ * sends the response itself: the route waits for it to leave.
  */
 export type NotFoundRenderer = (
   request: FastifyRequest,
@@ -196,10 +197,13 @@ export async function serveSinglePageApp(
   // one. Route matching ranks static paths above a parameter and a parameter
   // above a wildcard, so every API route, the health check, every real file and
   // the website's own page route still win over this.
+  //
+  // The handler is async, so every branch returns the reply. Sending without
+  // returning it lets the handler's promise settle while the onSend hooks are
+  // still running, and Fastify then sends the response a second time.
   instance.get("/*", async (request, reply) => {
     if (isApiRequest(request.url)) {
-      void reply.code(404).send({ reason: "not-found" });
-      return;
+      return reply.code(404).send({ reason: "not-found" });
     }
     if (isAppRequest(request.url)) {
       // The client router resolves the path; an unknown one is its 404 to show.
@@ -212,16 +216,14 @@ export async function serveSinglePageApp(
       // request parameter and cannot tell that shape from this one;
       // 91-startup-and-connection-urls.spec.ts holds the difference.
       // nosemgrep: javascript.express.security.audit.express-res-sendfile.express-res-sendfile
-      void reply.sendFile("index.html");
-      return;
+      return reply.sendFile("index.html");
     }
 
     // Anything else is an address on the association's website that no page
     // claims. It gets the website's own not-found page, in the same shape a
     // member-only page gets, so the two cannot be told apart.
     if (renderNotFound === undefined) {
-      void reply.code(404).send({ reason: "not-found" });
-      return;
+      return reply.code(404).send({ reason: "not-found" });
     }
 
     /*
@@ -253,6 +255,8 @@ export async function serveSinglePageApp(
         await reply.code(404).send();
       }
     }
+    // The renderer has sent the page, which may still be on its way out.
+    return reply;
   });
 
   logger.log(`Serving the built client from ${webRoot} under ${APP_BASE_PATH}`);
