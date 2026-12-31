@@ -9,7 +9,6 @@ import {
 
 import { isMasked } from "../address-book/address-book-view";
 import { AuditLogService } from "../audit/audit-log.service";
-import { PrismaService } from "../database/prisma.service";
 import type { Prisma } from "../generated/prisma/client";
 import { isResidencyHeldOn } from "./held-on";
 import {
@@ -99,10 +98,7 @@ interface PersonRecord {
 
 @Injectable()
 export class MemberRegisterService {
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly audit: AuditLogService,
-  ) {}
+  constructor(private readonly audit: AuditLogService) {}
 
   /**
    * Produces the extract, writing its audit entry in the same transaction.

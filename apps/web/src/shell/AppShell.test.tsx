@@ -213,7 +213,22 @@ function linksControlledBy(trigger: HTMLElement): string[] {
     .map((link) => link.getAttribute("href") ?? "");
 }
 
+/*
+ * The sheet belongs to a phone, and closes itself on a window wide enough to
+ * show the band (NavSheet). jsdom's own window is that wide, so every test here
+ * answers the media queries as a narrow one does.
+ */
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+});
+
 afterEach(() => {
+  vi.unstubAllGlobals();
   location.pathname = "/";
   fetchPluginViews.mockClear();
   fetchAudiences.mockReset();

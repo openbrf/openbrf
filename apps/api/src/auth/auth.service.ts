@@ -82,7 +82,7 @@ export class AuthService implements OnModuleDestroy {
   private readonly deliveries = new Set<Promise<void>>();
 
   constructor(
-    @Inject(ENV) private readonly env: Env,
+    @Inject(ENV) env: Env,
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
     private readonly principals: PrincipalService,
