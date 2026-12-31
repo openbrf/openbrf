@@ -15,8 +15,10 @@ overrides:
   # @module-federation/dts-plugin pins adm-zip at an exact 0.6.0. The federation
   # build here sets `dts: false`, so no type archive is downloaded or extracted.
   adm-zip: "^0.6.1"
-  # GHSA-37g9-w4hg-h9qr, as in the repository's pnpm-workspace.yaml.
-  # @module-federation/dts-plugin pins ws at an exact 8.21.3 and opens a
-  # WebSocket only for the dev-server type hot reload, which this package's
-  # build (`dts: false`) never runs. Scoped to that parent and bounded to 8.x.
-  "@module-federation/dts-plugin>ws": "^8.23.0"
+  # GHSA-w7p6-25gg-jppr, GHSA-rx28-c24h-x234, GHSA-8862-65x6-997w and
+  # GHSA-25qv-j4h4-x525, as in the repository's pnpm-workspace.yaml.
+  # @module-federation/dts-plugin pins ws at an exact version (8.23.1 in 2.9.7)
+  # and opens a WebSocket only for the dev-server type hot reload, which this
+  # package's build (`dts: false`) never runs. Scoped to that parent and bounded
+  # to 8.x.
+  "@module-federation/dts-plugin>ws": "^8.23.4"
