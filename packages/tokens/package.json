@@ -26,7 +26,7 @@
     "prepack": "node ../../scripts/copy-licence-files.mjs"
   },
   "devDependencies": {
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "vite-plus": "catalog:"
   },
   "main": "./dist/index.js",

@@ -14,13 +14,13 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@openbrf/shared": "workspace:*",
-    "@playwright/test": "^1.65.2",
-    "@types/node": "^26.6.11",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "fflate": "^0.8.4",
     "pg": "^8.23.1",
-    "pg-boss": "12.41.0",
-    "typescript": "^7.0.2",
+    "pg-boss": "12.43.0",
+    "typescript": "^7.1.2",
     "vite-plus": "catalog:"
   }
 }

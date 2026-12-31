@@ -1,3 +1,6 @@
+/* eslint-disable no-unused-private-class-members -- a fixture class here is
+   refused or accepted for what its constructor asks for, so most of them never
+   use what they are given. */
 import {
   All,
   Body,
